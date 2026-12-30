@@ -500,7 +500,7 @@
                                     <th class="py-3 px-3 text-right">Сумма</th>
                                     <th class="py-3 px-4">Кто платил</th>
                                     <th class="py-3 px-4">За кого</th>
-                                    <th class="py-3 px-3 text-right">Доля / чел.</th>
+                                    <th class="py-3 px-3 text-right">Доли по участникам</th>
                                     <th class="py-3 px-4 text-right">Действия</th>
                                 </tr>
                             </thead>
@@ -1441,62 +1441,127 @@
             const expenses = trip.expenses || [];
             const settlements = trip.settlements || [];
 
-            const stats = {};
+            // Все денежные значения внутри расчёта храним в целых копейках/центах.
+            const stats = Object.create(null);
             participants.forEach(p => {
-                stats[p.name] = { name: p.name, paid: 0, owed: 0, sent: 0, received: 0, net: 0 };
+                stats[p.name] = {
+                    name: p.name,
+                    paidCents: 0,
+                    owedCents: 0,
+                    sentCents: 0,
+                    receivedCents: 0
+                };
             });
 
-            let totalExpenses = 0;
-            expenses.forEach(exp => {
-                const amount = Number(exp.amount) || 0;
-                totalExpenses += amount;
-                if (stats[exp.payer]) stats[exp.payer].paid += amount;
-                const validFor = (exp.forWhom || []).filter(n => stats[n]);
-                if (validFor.length > 0) {
-                    const parts = splitOf({ ...exp, amount }, validFor);
-                    validFor.forEach(n => { stats[n].owed += parts[n]; });
+            // Один и тот же порядок расходов при каждом пересчёте:
+            // сначала дата, затем id; исходный индекс — дополнительный tie-breaker.
+            const orderedExpenses = expenses.map((exp, index) => ({ exp, index })).sort((a, b) => {
+                const dateA = String(a.exp.date || '');
+                const dateB = String(b.exp.date || '');
+                if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+
+                const idA = String(a.exp.id ?? '');
+                const idB = String(b.exp.id ?? '');
+                if (idA !== idB) return idA < idB ? -1 : 1;
+
+                return a.index - b.index;
+            });
+
+            // Счётчик дополнительных копеек накапливается отдельно для каждого участника.
+            const extraCents = new Map(participants.map(p => [p.name, 0]));
+            const expenseShares = new Map();
+            let totalExpensesCents = 0;
+
+            orderedExpenses.forEach(({ exp }) => {
+                const amountCents = toCents(exp.amount);
+                totalExpensesCents += amountCents;
+
+                if (Object.prototype.hasOwnProperty.call(stats, exp.payer)) {
+                    stats[exp.payer].paidCents += amountCents;
                 }
+
+                const validFor = (exp.forWhom || []).filter(name =>
+                    Object.prototype.hasOwnProperty.call(stats, name)
+                );
+                const parts = splitCentsOf(exp, validFor, extraCents);
+                const perExpense = Object.create(null);
+
+                validFor.forEach(name => {
+                    const cents = parts.get(name) || 0;
+                    stats[name].owedCents += cents;
+                    perExpense[name] = cents;
+                });
+
+                // Храним фактические доли этой траты — таблица расходов использует их же.
+                expenseShares.set(exp, perExpense);
             });
 
-            let totalSettled = 0;
-            settlements.forEach(s => {
-                const amount = Number(s.amount) || 0;
-                totalSettled += amount;
-                if (stats[s.from]) stats[s.from].sent += amount;
-                if (stats[s.to]) stats[s.to].received += amount;
+            let totalSettledCents = 0;
+            settlements.forEach(settlement => {
+                const amountCents = toCents(settlement.amount);
+                totalSettledCents += amountCents;
+
+                if (Object.prototype.hasOwnProperty.call(stats, settlement.from)) {
+                    stats[settlement.from].sentCents += amountCents;
+                }
+                if (Object.prototype.hasOwnProperty.call(stats, settlement.to)) {
+                    stats[settlement.to].receivedCents += amountCents;
+                }
             });
 
             const debtors = [];
             const creditors = [];
-            Object.values(stats).forEach(st => {
-                st.net = (st.paid - st.owed) + st.sent - st.received;
-                const cents = Math.round(st.net * 100);
-                if (cents < 0) debtors.push({ name: st.name, cents: -cents });
-                else if (cents > 0) creditors.push({ name: st.name, cents });
+            const resultStats = Object.values(stats).map(st => {
+                const netCents = st.paidCents - st.owedCents + st.sentCents - st.receivedCents;
+                if (netCents < 0) debtors.push({ name: st.name, cents: -netCents });
+                else if (netCents > 0) creditors.push({ name: st.name, cents: netCents });
+
+                return {
+                    name: st.name,
+                    paid: st.paidCents / 100,
+                    owed: st.owedCents / 100,
+                    sent: st.sentCents / 100,
+                    received: st.receivedCents / 100,
+                    net: netCents / 100
+                };
             });
 
             const transfers = [];
+            let totalTransferCents = 0;
             let guard = 0;
+
             while (debtors.length > 0 && creditors.length > 0 && guard < 1000) {
                 guard++;
                 debtors.sort((a, b) => b.cents - a.cents);
                 creditors.sort((a, b) => b.cents - a.cents);
-                const d = debtors[0];
-                const c = creditors[0];
-                const amtCents = Math.min(d.cents, c.cents);
-                if (amtCents > 0) transfers.push({ from: d.name, to: c.name, amount: amtCents / 100 });
-                d.cents -= amtCents;
-                c.cents -= amtCents;
-                if (d.cents === 0) debtors.shift();
-                if (c.cents === 0) creditors.shift();
+
+                const debtor = debtors[0];
+                const creditor = creditors[0];
+                const amountCents = Math.min(debtor.cents, creditor.cents);
+
+                if (amountCents > 0) {
+                    transfers.push({
+                        from: debtor.name,
+                        to: creditor.name,
+                        amount: amountCents / 100
+                    });
+                    totalTransferCents += amountCents;
+                }
+
+                debtor.cents -= amountCents;
+                creditor.cents -= amountCents;
+
+                if (debtor.cents === 0) debtors.shift();
+                if (creditor.cents === 0) creditors.shift();
             }
 
             return {
-                stats: Object.values(stats),
-                totalExpenses,
-                totalSettled,
-                remainingToPay: transfers.reduce((s, t) => s + t.amount, 0),
-                transfers
+                stats: resultStats,
+                totalExpenses: totalExpensesCents / 100,
+                totalSettled: totalSettledCents / 100,
+                remainingToPay: totalTransferCents / 100,
+                transfers,
+                expenseShares
             };
         }
 
@@ -1507,9 +1572,10 @@
             document.querySelectorAll('.currency-label').forEach(el => { el.textContent = cur; });
             document.getElementById('badgeExpensesCount').textContent = (currentTrip.expenses || []).length;
 
-            renderSummary(cur);
+            const calc = calculateBalancesAndTransfers(currentTrip);
+            renderSummary(cur, calc);
             renderExpenseFormControls(cur);
-            renderExpenses(cur);
+            renderExpenses(cur, calc.expenseShares);
             renderParticipants();
             document.querySelectorAll('#trip-view table').forEach(table => {
                 const heads = [...table.querySelectorAll('th')].map(th => th.textContent.trim());
@@ -1519,8 +1585,7 @@
             lucide.createIcons();
         }
 
-        function renderSummary(cur) {
-            const calc = calculateBalancesAndTransfers(currentTrip);
+        function renderSummary(cur, calc) {
             const pCount = (currentTrip.participants || []).length;
 
             document.getElementById('kpiTotalExpenses').textContent = formatMoney(calc.totalExpenses, cur);
@@ -1703,16 +1768,64 @@
         const readShares = () => Object.fromEntries([...document.querySelectorAll('#customShares input')]
             .filter(i => i.value !== '').map(i => [i.dataset.name, Math.round(Number(i.value) * 100) / 100]));
 
-        // Кто сколько должен по расходу. Вписанные суммы фиксированы, остаток поровну между остальными
-        function splitOf(x, names = x.forWhom) {
-            const fixed = x.shares || {};
-            if (!x.shares) return Object.fromEntries(names.map(n => [n, x.amount / names.length]));
-            const free = names.filter(n => !(n in fixed));
-            const rest = Math.max(0, Math.round(x.amount * 100) - names.reduce((a, n) => a + Math.round((fixed[n] || 0) * 100), 0));
-            return Object.fromEntries(names.map(n => {
-                const i = free.indexOf(n);
-                return [n, i < 0 ? fixed[n] : (Math.floor(rest / free.length) + (i < rest % free.length ? 1 : 0)) / 100];
-            }));
+        // Переводим денежное значение в целые копейки/центы.
+        function toCents(value) {
+            const amount = Number(value) || 0;
+            const scaled = amount * 100;
+            return Math.round(scaled + Number.EPSILON * Math.max(1, Math.abs(scaled)));
+        }
+
+        // Распределение в целых копейках. extraCents передаётся при полном
+        // пересчёте поездки; без него предпросмотр распределяет остаток по порядку списка.
+        function splitCentsOf(x, names = x.forWhom || [], extraCents = null) {
+            const fixed = x.shares && typeof x.shares === 'object' ? x.shares : {};
+            const fixedCents = new Map();
+
+            names.forEach(name => {
+                if (Object.prototype.hasOwnProperty.call(fixed, name)) {
+                    fixedCents.set(name, toCents(fixed[name]));
+                }
+            });
+
+            const free = names.filter(name => !fixedCents.has(name));
+            const fixedTotal = names.reduce((sum, name) => sum + (fixedCents.get(name) || 0), 0);
+            const rest = Math.max(0, toCents(x.amount) - fixedTotal);
+            const base = free.length ? Math.floor(rest / free.length) : 0;
+            const rem = free.length ? rest % free.length : 0;
+
+            // Остаточные копейки получают те, кому они доставались реже.
+            // При равенстве сохраняется исходный порядок участников в расходе.
+            const remainderRecipients = [...free]
+                .map((name, index) => ({
+                    name,
+                    index,
+                    extra: extraCents?.get(name) || 0
+                }))
+                .sort((a, b) => a.extra - b.extra || a.index - b.index)
+                .slice(0, rem);
+
+            const extraNames = new Set(remainderRecipients.map(item => item.name));
+            const result = new Map();
+
+            names.forEach(name => {
+                result.set(name, fixedCents.has(name)
+                    ? fixedCents.get(name)
+                    : base + (extraNames.has(name) ? 1 : 0));
+            });
+
+            if (extraCents) {
+                remainderRecipients.forEach(({ name }) => {
+                    extraCents.set(name, (extraCents.get(name) || 0) + 1);
+                });
+            }
+
+            return result;
+        }
+
+        // Локальный предпросмотр формы: точные копейки, без накопительного состояния поездки.
+        function splitOf(x, names = x.forWhom || []) {
+            const cents = splitCentsOf(x, names);
+            return Object.fromEntries(names.map(name => [name, (cents.get(name) || 0) / 100]));
         }
 
         function renderShares(values) {
@@ -1733,9 +1846,19 @@
 
         window.updateLiveSharePreview = function(cur = currentTrip?.currency || 'BYN') {
             const amount = parseFloat(document.getElementById('expAmount').value) || 0;
-            const count = checkedNames().length;
-            document.getElementById('liveSharePreview').textContent = document.getElementById('customMode').checked
-                ? 'по суммам' : formatMoney(count ? amount / count : 0, cur);
+            const names = checkedNames();
+
+            if (document.getElementById('customMode').checked) {
+                document.getElementById('liveSharePreview').textContent = 'по суммам';
+            } else {
+                const values = Object.values(splitOf({ amount }, names)).map(toCents);
+                const min = values.length ? Math.min(...values) : 0;
+                const max = values.length ? Math.max(...values) : 0;
+                document.getElementById('liveSharePreview').textContent = min === max
+                    ? formatMoney(min / 100, cur)
+                    : `${formatMoney(min / 100, cur)}–${formatMoney(max / 100, cur)}`;
+            }
+
             renderShares();
         };
 
@@ -1746,7 +1869,7 @@
             updateLiveSharePreview();
         };
 
-        function renderExpenses(cur) {
+        function renderExpenses(cur, expenseShares) {
             const search = (document.getElementById('expenseSearch').value || '').toLowerCase().trim();
             const filter = document.getElementById('expenseFilterPayer').value || 'all';
             const allNames = (currentTrip.participants || []).map(p => p.name);
@@ -1768,8 +1891,11 @@
                 const forHtml = isAll
                     ? `<span class="inline-flex px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-semibold">Все (${allNames.length})</span>`
                     : `<span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">${exp.forWhom.map(n => `<span class="inline-flex items-center gap-1">${avatarMarkup(participantByName(n), 'w-4 h-4')}${escapeHtml(n)}</span>`).join('')}</span>`;
-                const custom = exp.shares ? Object.entries(splitOf(exp)).map(([n, v]) => `<span class="inline-flex items-center gap-1">${avatarMarkup(participantByName(n), 'w-4 h-4')}${escapeHtml(n)} ${formatMoney(v, cur)}</span>`).join('') : '';
-                const share = exp.forWhom.length ? exp.amount / exp.forWhom.length : 0;
+                const parts = expenseShares?.get(exp) || {};
+                const shareDetails = exp.forWhom.map(name => {
+                    if (!Object.prototype.hasOwnProperty.call(parts, name)) return '';
+                    return `<span class="inline-flex items-center gap-1 whitespace-nowrap">${avatarMarkup(participantByName(name), 'w-4 h-4')}${escapeHtml(name)}: ${formatMoney(parts[name] / 100, cur)}</span>`;
+                }).filter(Boolean).join('');
 
                 return `
                     <tr class="hover:bg-slate-50/70">
@@ -1777,8 +1903,8 @@
                         <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(exp.desc)}</td>
                         <td class="py-3 px-3 text-right font-bold tabular-nums whitespace-nowrap">${formatMoney(exp.amount, cur)}</td>
                         <td class="py-3 px-4"><span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">${avatarMarkup(participantByName(exp.payer), 'w-4 h-4')}${escapeHtml(exp.payer)}</span></td>
-                        <td class="py-3 px-4">${custom ? `<span class="inline-flex flex-wrap gap-x-2 gap-y-1 text-xs">${custom}</span>` : forHtml}</td>
-                        <td class="py-3 px-3 text-right text-slate-500 tabular-nums whitespace-nowrap">${custom ? 'свои суммы' : formatMoney(share, cur)}</td>
+                        <td class="py-3 px-4">${forHtml}</td>
+                        <td class="py-3 px-3 text-right text-slate-500 tabular-nums"><span class="inline-flex flex-wrap justify-end gap-x-2 gap-y-1 text-xs">${shareDetails || '—'}</span></td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
                             ${exp.hasReceipt ? `<button onclick="showReceipt('${exp.id}')" class="p-1.5 rounded-lg text-indigo-600" title="Чек"><i data-lucide="paperclip" class="w-4 h-4"></i></button>` : ''}
                             ${canExpense(exp) ? `<button onclick="startEditExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="Редактировать"><i data-lucide="pencil" class="w-4 h-4"></i></button><button onclick="deleteExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}

@@ -1830,7 +1830,47 @@
             })) showToast('Расход удалён', 'info');
         };
 
+        // ==================== МЕМЫ (r/Pikabu и r/KafkaFPS через meme-api.com) ====================
+        let memes = [];
+        const seenMemes = new Set();
+        async function loadMemes() {
+            if (memes.length) return;
+            const sub = Math.random() < 0.5 ? 'Pikabu' : 'KafkaFPS';
+            try {
+                const res = await fetch(`https://meme-api.com/gimme/${sub}/30`, { signal: AbortSignal.timeout(5000) });
+                const data = await res.json();
+                memes = (data.memes || []).filter(m => !m.nsfw && !m.spoiler && !seenMemes.has(m.url) && /\.(jpe?g|png|gif)$/i.test(m.url));
+            } catch (e) {
+                console.warn('Мемы не загрузились', e);
+            }
+        }
+
+        async function showMeme() {
+            await loadMemes();
+            const meme = memes.splice(Math.floor(Math.random() * memes.length), 1)[0];
+            if (!meme) return; // нет мема — остаётся обычное уведомление
+            seenMemes.add(meme.url);
+            const img = new Image();
+            img.alt = 'Случайный мем';
+            img.referrerPolicy = 'no-referrer';
+            img.style.cssText = 'max-width:100%;max-height:75vh;border-radius:16px';
+            img.onload = () => {
+                document.getElementById('memeOverlay')?.remove();
+                const box = document.createElement('div');
+                box.id = 'memeOverlay';
+                box.className = 'fixed inset-0 z-[55] flex flex-col items-center justify-center gap-3 p-4 bg-slate-900/80 cursor-pointer';
+                const hint = document.createElement('p');
+                hint.className = 'text-white text-sm';
+                hint.textContent = 'Долг закрыт. Нажмите, чтобы закрыть мем';
+                box.append(img, hint);
+                box.onclick = () => box.remove();
+                document.body.appendChild(box);
+            };
+            img.src = meme.url;
+        }
+
         window.openPayModal = function(from, to, amount) {
+            loadMemes(); // заранее, чтобы мем появился сразу
             document.getElementById('payFromName').value = from;
             document.getElementById('payToName').value = to;
             document.getElementById('payFromLabel').textContent = from;
@@ -1854,7 +1894,7 @@
                 timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
             };
             if (!canPay(item.from, item.to)) return denyPay();
-            if (await mutateTrip(t => { if (!canPay(item.from, item.to, t)) return false; t.settlements.push(item); })) { closeModal('payTransferModal'); showToast('Оплата отмечена'); }
+            if (await mutateTrip(t => { if (!canPay(item.from, item.to, t)) return false; t.settlements.push(item); })) { closeModal('payTransferModal'); showToast('Оплата отмечена'); showMeme(); }
         };
 
         window.openManualTransferModal = function() {

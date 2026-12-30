@@ -327,7 +327,7 @@
                             </div>
                         </div>
                         <div data-extra id="kpiTransfersCount" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">0</div>
-                        <p class="text-xs text-emerald-600 font-medium mt-1" id="kpiTransfersHint">Минимум транзакций</p>
+                        <p class="text-xs text-emerald-600 font-medium mt-1" id="kpiTransfersHint">Рекомендуемые переводы</p>
                     </div>
                 </div>
 
@@ -726,6 +726,7 @@
 
     <!-- ==================== FIREBASE AUTH + FIRESTORE + ЛОГИКА ==================== -->
     <script type="module">
+        import { buildRecommendedTransfers } from "./transfer-optimizer.mjs";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
         import {
             getAuth,
@@ -1526,34 +1527,13 @@
                 };
             });
 
-            const transfers = [];
-            let totalTransferCents = 0;
-            let guard = 0;
-
-            while (debtors.length > 0 && creditors.length > 0 && guard < 1000) {
-                guard++;
-                debtors.sort((a, b) => b.cents - a.cents);
-                creditors.sort((a, b) => b.cents - a.cents);
-
-                const debtor = debtors[0];
-                const creditor = creditors[0];
-                const amountCents = Math.min(debtor.cents, creditor.cents);
-
-                if (amountCents > 0) {
-                    transfers.push({
-                        from: debtor.name,
-                        to: creditor.name,
-                        amount: amountCents / 100
-                    });
-                    totalTransferCents += amountCents;
-                }
-
-                debtor.cents -= amountCents;
-                creditor.cents -= amountCents;
-
-                if (debtor.cents === 0) debtors.shift();
-                if (creditor.cents === 0) creditors.shift();
-            }
+            const transferPlan = buildRecommendedTransfers(debtors, creditors);
+            const transfers = transferPlan.transfers.map(({ from, to, cents }) => ({
+                from,
+                to,
+                amount: cents / 100
+            }));
+            const totalTransferCents = transferPlan.totalTransferCents;
 
             return {
                 stats: resultStats,
@@ -1595,7 +1575,9 @@
             document.getElementById('kpiRemainingToPay').textContent = formatMoney(calc.remainingToPay, cur);
             document.getElementById('kpiPaidSoFar').textContent = `Оплачено: ${formatMoney(calc.totalSettled, cur)}`;
             document.getElementById('kpiTransfersCount').textContent = calc.transfers.length;
-            document.getElementById('kpiTransfersHint').textContent = calc.transfers.length === 0 ? 'Все в расчёте!' : 'Минимум транзакций';
+            document.getElementById('kpiTransfersHint').textContent = calc.transfers.length === 0
+                ? 'Все в расчёте!'
+                : 'Рекомендуемые переводы';
 
             const list = document.getElementById('suggestedTransfersList');
             if (!calc.transfers.length) {

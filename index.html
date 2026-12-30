@@ -198,9 +198,11 @@
                         <span>Итоги<span class="hidden sm:inline"> и переводы</span></span>
                     </button>
                     <button data-tab="expenses" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
-                        <i data-lucide="receipt" class="w-4 h-4"></i>
-                        <span>Расходы</span>
-                        <span id="badgeExpensesCount" class="ml-0.5 bg-slate-200 text-slate-700 text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                        <i data-lucide="receipt" class="w-4 h-4 shrink-0"></i>
+                        <span class="inline-flex items-center gap-1">
+                            <span>Расходы</span>
+                            <span id="badgeExpensesCount" class="bg-slate-200 text-slate-700 text-[10px] leading-none px-1.5 py-0.5 rounded-full">0</span>
+                        </span>
                     </button>
                     <button data-tab="participants" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
                         <i data-lucide="users" class="w-4 h-4"></i>

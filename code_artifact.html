@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Делим Траты — Умный расчёт общих расходов</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Плавные переходы для вкладок и модальных окон */
+        .tab-content {
+            animation: fadeIn 0.2s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Кастомный скроллбар для таблиц на мобильных */
+        .custom-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- Шапка приложения -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 sm:py-4 gap-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-200">
+                            <i data-lucide="wallet" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Делим Траты</h1>
+                            <p class="text-xs text-slate-500 font-medium">НГ МЕНСК 2026 / ГРОДНА 2026</p>
+                        </div>
+                    </div>
+                    <!-- Кнопка меню утилит на мобильных -->
+                    <button onclick="openModal('utilsModal')" class="sm:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200" title="Экспорт / Импорт / Сброс">
+                        <i data-lucide="settings" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Навигация по вкладкам + Утилиты -->
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
+                    <nav class="flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto" aria-label="Вкладки">
+                        <button data-tab="summary" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                            <span>Итоги и переводы</span>
+                        </button>
+                        <button data-tab="expenses" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i data-lucide="receipt" class="w-4 h-4"></i>
+                            <span>Расходы</span>
+                            <span id="badgeExpensesCount" class="ml-0.5 bg-slate-200 text-slate-700 text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                        </button>
+                        <button data-tab="participants" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                            <span>Участники</span>
+                        </button>
+                    </nav>
+                    <button onclick="openModal('utilsModal')" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors" title="Данные и резервная копия">
+                        <i data-lucide="database" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">Данные</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ==================== ВКЛАДКА 1: ИТОГИ И ПЕРЕВОДЫ ==================== -->
+        <section id="tab-summary" class="tab-content space-y-6">
+            <!-- KPI Карточки -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-medium uppercase tracking-wider">Общие расходы</span>
+                        <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="banknote" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div id="kpiTotalExpenses" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">0,00 BYN</div>
+                    <p class="text-xs text-slate-400 mt-1" id="kpiExpensesSub">0 чеков</p>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-medium uppercase tracking-wider">Участников</span>
+                        <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div id="kpiParticipants" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">0</div>
+                    <p class="text-xs text-slate-400 mt-1" id="kpiAvgPerPerson">В среднем 0,00 BYN</p>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-medium uppercase tracking-wider">Осталось перевести</span>
+                        <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                            <i data-lucide="clock" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div id="kpiRemainingToPay" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">0,00 BYN</div>
+                    <p class="text-xs text-slate-400 mt-1" id="kpiPaidSoFar">Оплачено: 0,00 BYN</p>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 mb-2">
+                        <span class="text-xs font-medium uppercase tracking-wider">Переводов нужно</span>
+                        <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div id="kpiTransfersCount" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">0</div>
+                    <p class="text-xs text-emerald-600 font-medium mt-1" id="kpiTransfersHint">Минимум транзакций</p>
+                </div>
+            </div>
+
+            <!-- Блок: Кому сколько скинуть (Минимум переводов) -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="send" class="w-5 h-5 text-indigo-600"></i>
+                            Кому сколько скинуть (минимум переводов)
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            Алгоритм сводит долги так, чтобы сделать минимальное количество переводов. Отметьте оплату — всё пересчитается.
+                        </p>
+                    </div>
+                    <button onclick="openManualTransferModal()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors shrink-0">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        Добавить ручной перевод
+                    </button>
+                </div>
+                <div id="suggestedTransfersList" class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+                    <!-- Карточки переводов генерируются JS -->
+                </div>
+            </div>
+
+            <!-- Таблица: Люди и суммы -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-100">
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="table" class="w-5 h-5 text-indigo-600"></i>
+                        Люди и суммы
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        ИТОГ = (Потратил − Должен по чекам) + Перевёл − Получил. Зелёный — вам должны, красный — должны вы.
+                    </p>
+                </div>
+                <div class="overflow-x-auto custom-scroll">
+                    <table class="w-full text-left border-collapse min-w-[640px]">
+                        <thead>
+                            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th class="py-3 px-4 sm:px-5">Имя</th>
+                                <th class="py-3 px-3 text-right">Потратил (всего)</th>
+                                <th class="py-3 px-3 text-right">Должен (по чекам)</th>
+                                <th class="py-3 px-3 text-right">Перевёл (погашено)</th>
+                                <th class="py-3 px-3 text-right">Получил (погашено)</th>
+                                <th class="py-3 px-4 sm:px-5 text-right">ИТОГ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summaryTableBody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Строки генерируются JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Блок: История оплаченных переводов -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="history" class="w-5 h-5 text-emerald-600"></i>
+                            История оплаченных переводов
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Все отмеченные переводы. Любой можно отменить, если отметили по ошибке.</p>
+                    </div>
+                    <span id="settlementsCountBadge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">0</span>
+                </div>
+                <div id="settlementsHistoryList" class="divide-y divide-slate-100">
+                    <!-- История генерируется JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ВКЛАДКА 2: РАСХОДЫ ==================== -->
+        <section id="tab-expenses" class="tab-content hidden space-y-6">
+            <!-- Форма добавления расхода -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 id="expenseFormTitle" class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i>
+                        Добавить расход
+                    </h2>
+                    <button id="cancelEditExpenseBtn" onclick="resetExpenseForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100">
+                        Отменить редактирование
+                    </button>
+                </div>
+
+                <form id="expenseForm" onsubmit="handleExpenseSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="editExpenseId" value="">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Дата</label>
+                            <input type="date" id="expDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm bg-white transition">
+                        </div>
+                        <div class="lg:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Описание (за что)</label>
+                            <input type="text" id="expDesc" required placeholder="Например: Пиццы, такси, квартира..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Сумма (BYN)</label>
+                            <input type="number" step="0.01" min="0.01" id="expAmount" required placeholder="0.00" oninput="updateLiveSharePreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-semibold transition">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Кто платил</label>
+                            <select id="expPayer" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm bg-white transition">
+                                <!-- Опции генерируются JS -->
+                            </select>
+                        </div>
+
+                        <div class="lg:col-span-2">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-xs font-semibold text-slate-600">За кого платили (разделить между)</label>
+                                <button type="button" id="toggleAllParticipantsBtn" onclick="toggleAllExpParticipants()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+                                    Выбрать всех
+                                </button>
+                            </div>
+                            <div id="expParticipantsCheckboxes" class="flex flex-wrap gap-2">
+                                <!-- Чекбоксы генерируются JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="text-sm text-slate-600 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200/60 inline-flex items-center gap-2">
+                            <i data-lucide="calculator" class="w-4 h-4 text-indigo-500"></i>
+                            <span>Доля на 1 чел.:</span>
+                            <strong id="liveSharePreview" class="text-indigo-700">0,00 BYN</strong>
+                        </div>
+                        <button type="submit" id="submitExpenseBtn" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm shadow-indigo-200 transition-colors">
+                            <i data-lucide="check" class="w-4 h-4"></i>
+                            <span>Сохранить расход</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Список расходов -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">Список всех трат</h2>
+                    <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="expenseSearch" oninput="renderExpenses()" placeholder="Поиск по названию..." class="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:border-indigo-500 outline-none">
+                        </div>
+                        <select id="expenseFilterPayer" onchange="renderExpenses()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
+                            <option value="all">Все плательщики</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto custom-scroll">
+                    <table class="w-full text-left border-collapse min-w-[700px]">
+                        <thead>
+                            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th class="py-3 px-4">Дата</th>
+                                <th class="py-3 px-4">Описание</th>
+                                <th class="py-3 px-3 text-right">Сумма</th>
+                                <th class="py-3 px-4">Кто платил</th>
+                                <th class="py-3 px-4">За кого</th>
+                                <th class="py-3 px-3 text-right">Доля / чел.</th>
+                                <th class="py-3 px-4 text-right">Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody id="expensesTableBody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Строки генерируются JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ВКЛАДКА 3: УЧАСТНИКИ И РЕКВИЗИТЫ ==================== -->
+        <section id="tab-participants" class="tab-content hidden space-y-6">
+            <!-- Добавление участника -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-indigo-600"></i>
+                    Добавить участника
+                </h2>
+                <form onsubmit="handleAddParticipant(event)" class="flex flex-col sm:flex-row gap-3">
+                    <input type="text" id="newParticipantName" required placeholder="Имя участника (например: Максим)" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm">
+                    <button type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        Добавить
+                    </button>
+                </form>
+            </div>
+
+            <!-- Карточки участников с реквизитами -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="participantsCardsGrid">
+                <!-- Карточки генерируются JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Футер -->
+    <footer class="py-6 text-center text-xs text-slate-400 border-t border-slate-200/60 bg-white mt-auto">
+        <div class="max-w-6xl mx-auto px-4">
+            Делим Траты • Все изменения автоматически сохраняются в вашем браузере (localStorage)
+        </div>
+    </footer>
+
+    <!-- ==================== МОДАЛЬНЫЕ ОКНА ==================== -->
+
+    <!-- Модалка: Отметить перевод оплаченным (с поддержкой частичной оплаты) -->
+    <div id="payTransferModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900">Отметить оплату</h3>
+                <button onclick="closeModal('payTransferModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="confirmSuggestedPayment(event)" class="space-y-4">
+                <input type="hidden" id="payFromName">
+                <input type="hidden" id="payToName">
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 flex items-center justify-between">
+                    <span id="payFromLabel" class="font-bold text-slate-900">Отправитель</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400"></i>
+                    <span id="payToLabel" class="font-bold text-emerald-700">Получатель</span>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Фактическая сумма перевода (BYN)</label>
+                    <input type="number" step="0.01" min="0.01" id="payAmountInput" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none text-base font-bold">
+                    <p class="text-xs text-slate-500 mt-1">Можно изменить сумму, если человек перевёл только часть долга.</p>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Комментарий (необязательно)</label>
+                    <input type="text" id="payNoteInput" placeholder="Например: на Приорбанк" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closeModal('payTransferModal')" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-50">Отмена</button>
+                    <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm shadow-emerald-200">Подтвердить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модалка: Ручной перевод -->
+    <div id="manualTransferModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900">Добавить ручной перевод</h3>
+                <button onclick="closeModal('manualTransferModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="confirmManualPayment(event)" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Кто перевёл</label>
+                        <select id="manualFrom" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-indigo-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Кому перевёл</label>
+                        <select id="manualTo" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-indigo-500 outline-none"></select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Сумма (BYN)</label>
+                    <input type="number" step="0.01" min="0.01" id="manualAmount" required placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-base font-bold">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Комментарий (необязательно)</label>
+                    <input type="text" id="manualNote" placeholder="Например: наличными в поезде" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closeModal('manualTransferModal')" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-50">Отмена</button>
+                    <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm">Добавить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модалка: Утилиты (Экспорт / Импорт / Сброс) -->
+    <div id="utilsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900">Управление данными</h3>
+                <button onclick="closeModal('utilsModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="space-y-3">
+                <button onclick="exportDataJSON()" class="w-full flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition-colors">
+                    <div class="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="download" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="font-semibold text-sm text-slate-900">Экспорт JSON</div>
+                        <div class="text-xs text-slate-500">Скачать резервную копию всех трат и оплат</div>
+                    </div>
+                </button>
+
+                <label class="w-full flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 text-left transition-colors cursor-pointer">
+                    <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="upload" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="font-semibold text-sm text-slate-900">Импорт JSON</div>
+                        <div class="text-xs text-slate-500">Загрузить сохранённый файл данных</div>
+                    </div>
+                    <input type="file" accept=".json" onchange="importDataJSON(event)" class="hidden">
+                </label>
+
+                <div class="border-t border-slate-100 my-2 pt-2">
+                    <button onclick="resetToDefaultData()" class="w-full flex items-center gap-3 p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 hover:bg-rose-50 text-left transition-colors">
+                        <div class="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-sm text-rose-700">Сбросить к примеру из таблицы</div>
+                            <div class="text-xs text-rose-500">Вернуть исходные 20 трат (597,41 BYN)</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Контейнер для уведомлений (Toast) -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- ==================== ЛОГИКА ПРИЛОЖЕНИЯ ==================== -->
+    <script>
+        const STORAGE_KEY = 'delim_traty_state_v1';
+        const BANKS = ['Приорбанк', 'Беларусбанк', 'Белинвестбанк', 'Альфабанк'];
+
+        // Исходные данные из таблицы (НГ МЕНСК 2026 / ГРОДНА 2026)
+        function getDefaultState() {
+            const participants = [
+                { id: 'p_denis', name: 'Денис', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
+                { id: 'p_zhenya', name: 'Женя', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
+                { id: 'p_dasha', name: 'Даша', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
+                { id: 'p_angelina', name: 'Ангелина', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
+                { id: 'p_alina', name: 'Алина', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
+            ];
+
+            const allNames = participants.map(p => p.name);
+
+            const rawExpenses = [
+                { date: '2026-01-01', desc: 'квартира', amount: 132.00, payer: 'Денис', forWhom: [...allNames] },
+                { date: '2026-01-01', desc: 'старый замок', amount: 50.00, payer: 'Даша', forWhom: [...allNames] },
+                { date: '2026-01-01', desc: 'Такси суммарно', amount: 28.10, payer: 'Даша', forWhom: [...allNames] },
+                { date: '2026-01-01', desc: 'Бар', amount: 40.00, payer: 'Женя', forWhom: ['Женя', 'Даша', 'Алина'] },
+                { date: '2026-01-01', desc: 'Магазин евроопт на трезвую', amount: 15.71, payer: 'Ангелина', forWhom: [...allNames] },
+                { date: '2026-01-01', desc: 'Магазин еврик без дениса', amount: 20.30, payer: 'Ангелина', forWhom: ['Ангелина', 'Даша', 'Алина', 'Женя'] },
+                { date: '2026-01-02', desc: 'Маршрутка Даша', amount: 11.20, payer: 'Даша', forWhom: [...allNames] },
+                { date: '2026-01-02', desc: 'Маршрутка денис', amount: 11.20, payer: 'Денис', forWhom: [...allNames] },
+                { date: '2026-01-02', desc: 'Старый замок', amount: 50.00, payer: 'Даша', forWhom: [...allNames] },
+                { date: '2026-01-02', desc: 'Свечи', amount: 10.00, payer: 'Денис', forWhom: [...allNames] },
+                { date: '2026-01-02', desc: 'пиццы', amount: 95.00, payer: 'Алина', forWhom: [...allNames] },
+                { date: '2026-01-02', desc: 'сазерленд (пили ангелина и даша)', amount: 42.00, payer: 'Алина', forWhom: ['Даша', 'Ангелина'] },
+                { date: '2026-01-02', desc: 'киви-бузина', amount: 11.00, payer: 'Алина', forWhom: ['Денис'] },
+                { date: '2026-01-02', desc: 'месть королевы', amount: 44.00, payer: 'Алина', forWhom: ['Алина', 'Женя'] },
+                { date: '2026-01-03', desc: 'камера хранения', amount: 3.00, payer: 'Даша', forWhom: [...allNames] },
+                { date: '2026-01-03', desc: 'американо', amount: 11.00, payer: 'Женя', forWhom: ['Денис', 'Алина'] },
+                { date: '2026-01-03', desc: 'флэт', amount: 6.50, payer: 'Женя', forWhom: ['Ангелина'] },
+                { date: '2026-01-03', desc: 'Такси вокзал', amount: 5.70, payer: 'Женя', forWhom: [...allNames] },
+                { date: '2026-01-03', desc: 'в поезде', amount: 6.20, payer: 'Денис', forWhom: [...allNames] },
+                { date: '2026-01-03', desc: 'билетики бумажные', amount: 4.50, payer: 'Даша', forWhom: [...allNames] }
+            ];
+
+            return {
+                participants,
+                expenses: rawExpenses.map((e, idx) => ({ id: 'exp_' + (idx + 1), ...e })),
+                settlements: []
+            };
+        }
+
+        let state = loadState();
+        let activeTab = 'summary';
+
+        // Загрузка / сохранение в localStorage
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.participants) && Array.isArray(parsed.expenses)) {
+                        if (!Array.isArray(parsed.settlements)) parsed.settlements = [];
+                        return parsed;
+                    }
+                }
+            } catch (e) {
+                console.warn('Ошибка чтения localStorage:', e);
+            }
+            return getDefaultState();
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.warn('Ошибка записи localStorage:', e);
+            }
+        }
+
+        // Форматирование валюты BYN (например: 159,40 BYN)
+        function formatMoney(num) {
+            const val = Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+            const fixed = Math.abs(val) < 0.005 ? 0 : val;
+            return fixed.toFixed(2).replace('.', ',') + ' BYN';
+        }
+
+        function formatSignedMoney(num) {
+            const val = Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+            if (Math.abs(val) < 0.005) return '0,00 BYN';
+            return (val > 0 ? '+' : '−') + Math.abs(val).toFixed(2).replace('.', ',') + ' BYN';
+        }
+
+        function formatDateRu(isoDate) {
+            if (!isoDate) return '';
+            const parts = isoDate.split('-');
+            if (parts.length !== 3) return isoDate;
+            return `${parts[2]}.${parts[1]}.${parts[0]}`;
+        }
+
+        // Безопасное копирование в буфер обмена
+        function copyToClipboard(text, message = 'Скопировано в буфер обмена') {
+            if (!text) return;
+            const el = document.createElement('textarea');
+            el.value = text;
+            el.setAttribute('readonly', '');
+            el.style.position = 'absolute';
+            el.style.left = '-9999px';
+            document.body.appendChild(el);
+            el.select();
+            try {
+                document.execCommand('copy');
+                showToast(message, 'success');
+            } catch (err) {
+                showToast('Не удалось скопировать', 'error');
+            }
+            document.body.removeChild(el);
+        }
+
+        // Toast-уведомления
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-slate-800' : 'bg-emerald-600');
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 pointer-events-auto transition-all duration-300 opacity-0 translate-y-2`;
+            toast.innerHTML = `<span>${escapeHtml(msg)}</span>`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+            });
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2800);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // ==================== АЛГОРИТМ РАСЧЁТА И МИНИМИЗАЦИИ ПЕРЕВОДОВ ====================
+        function calculateBalancesAndTransfers() {
+            const stats = {};
+            state.participants.forEach(p => {
+                stats[p.name] = {
+                    name: p.name,
+                    paid: 0,      // Потратил по чекам
+                    owed: 0,      // Должен по чекам
+                    sent: 0,      // Перевёл (погашено)
+                    received: 0,  // Получил (погашено)
+                    net: 0        // Итоговый баланс
+                };
+            });
+
+            let totalExpenses = 0;
+            state.expenses.forEach(exp => {
+                const amount = Number(exp.amount) || 0;
+                totalExpenses += amount;
+
+                if (stats[exp.payer]) {
+                    stats[exp.payer].paid += amount;
+                }
+
+                const validFor = (exp.forWhom || []).filter(n => stats[n]);
+                if (validFor.length > 0) {
+                    const share = amount / validFor.length;
+                    validFor.forEach(name => {
+                        stats[name].owed += share;
+                    });
+                }
+            });
+
+            let totalSettled = 0;
+            state.settlements.forEach(s => {
+                const amount = Number(s.amount) || 0;
+                totalSettled += amount;
+                if (stats[s.from]) stats[s.from].sent += amount;
+                if (stats[s.to]) stats[s.to].received += amount;
+            });
+
+            // Расчёт чистого баланса в копейках для точности
+            const debtors = [];
+            const creditors = [];
+
+            Object.values(stats).forEach(st => {
+                st.net = (st.paid - st.owed) + st.sent - st.received;
+                const cents = Math.round(st.net * 100);
+                if (cents < 0) debtors.push({ name: st.name, cents: -cents });
+                else if (cents > 0) creditors.push({ name: st.name, cents });
+            });
+
+            // Жадный алгоритм: сводим самого крупного должника с самым крупным кредитором
+            const transfers = [];
+            let guard = 0;
+            while (debtors.length > 0 && creditors.length > 0 && guard < 1000) {
+                guard++;
+                debtors.sort((a, b) => b.cents - a.cents);
+                creditors.sort((a, b) => b.cents - a.cents);
+
+                const d = debtors[0];
+                const c = creditors[0];
+                const transferCents = Math.min(d.cents, c.cents);
+
+                if (transferCents > 0) {
+                    transfers.push({
+                        from: d.name,
+                        to: c.name,
+                        amount: transferCents / 100
+                    });
+                }
+
+                d.cents -= transferCents;
+                c.cents -= transferCents;
+
+                if (d.cents === 0) debtors.shift();
+                if (c.cents === 0) creditors.shift();
+            }
+
+            const remainingToPay = transfers.reduce((acc, t) => acc + t.amount, 0);
+
+            return {
+                stats: Object.values(stats),
+                totalExpenses,
+                totalSettled,
+                remainingToPay,
+                transfers
+            };
+        }
+
+        // Получить сохранённые реквизиты участника в виде строки
+        function getSavedBankSummary(name) {
+            const p = state.participants.find(x => x.name === name);
+            if (!p || !p.cards) return '';
+            const filled = [];
+            BANKS.forEach(b => {
+                if (p.cards[b] && p.cards[b].trim()) {
+                    filled.push(`${b}: ${p.cards[b].trim()}`);
+                }
+            });
+            return filled.join('\n');
+        }
+
+        // ==================== РЕНДЕРИНГ ====================
+        function renderAll() {
+            document.getElementById('badgeExpensesCount').textContent = state.expenses.length;
+            renderSummary();
+            renderExpenses();
+            renderExpenseFormControls();
+            renderParticipants();
+            lucide.createIcons();
+        }
+
+        function renderSummary() {
+            const calc = calculateBalancesAndTransfers();
+
+            // KPI
+            document.getElementById('kpiTotalExpenses').textContent = formatMoney(calc.totalExpenses);
+            document.getElementById('kpiExpensesSub').textContent = `${state.expenses.length} трат(ы)`;
+            document.getElementById('kpiParticipants').textContent = state.participants.length;
+            const avg = state.participants.length ? calc.totalExpenses / state.participants.length : 0;
+            document.getElementById('kpiAvgPerPerson').textContent = `В среднем ${formatMoney(avg)}`;
+            document.getElementById('kpiRemainingToPay').textContent = formatMoney(calc.remainingToPay);
+            document.getElementById('kpiPaidSoFar').textContent = `Оплачено: ${formatMoney(calc.totalSettled)}`;
+            document.getElementById('kpiTransfersCount').textContent = calc.transfers.length;
+            document.getElementById('kpiTransfersHint').textContent = calc.transfers.length === 0 ? 'Все в расчёте!' : 'Минимум транзакций';
+
+            // Список оптимальных переводов
+            const transfersContainer = document.getElementById('suggestedTransfersList');
+            if (calc.transfers.length === 0) {
+                transfersContainer.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center py-8 text-center bg-emerald-50/50 rounded-2xl border border-emerald-100">
+                        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-3">
+                            <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-emerald-900">Все расчёты закрыты!</h3>
+                        <p class="text-sm text-emerald-700 mt-1">Никто никому ничего не должен. Отличная поездка!</p>
+                    </div>
+                `;
+            } else {
+                transfersContainer.innerHTML = calc.transfers.map(t => {
+                    const bankText = getSavedBankSummary(t.to);
+                    const hasCards = Boolean(bankText);
+                    return `
+                        <div class="flex flex-col justify-between p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:shadow-sm transition-all gap-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="font-bold text-slate-900 truncate">${escapeHtml(t.from)}</span>
+                                    <span class="text-slate-400 shrink-0"><i data-lucide="arrow-right" class="w-4 h-4"></i></span>
+                                    <span class="font-bold text-emerald-700 truncate">${escapeHtml(t.to)}</span>
+                                </div>
+                                <div class="text-base sm:text-lg font-extrabold text-indigo-700 whitespace-nowrap bg-indigo-50 px-3 py-1 rounded-xl border border-indigo-100">
+                                    ${formatMoney(t.amount)}
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+                                <button onclick='openPayModal(${JSON.stringify(t.from)}, ${JSON.stringify(t.to)}, ${t.amount.toFixed(2)})' class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition-colors">
+                                    <i data-lucide="check" class="w-4 h-4"></i>
+                                    Отметить оплаченным
+                                </button>
+                                ${hasCards ? `
+                                    <button onclick='copyRecipientCards(${JSON.stringify(t.to)})' class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors" title="Скопировать реквизиты получателя">
+                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                        Реквизиты
+                                    </button>
+                                ` : `
+                                    <button onclick="switchTab('participants')" class="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-400 border border-slate-200 text-xs font-medium transition-colors" title="Добавить карту во вкладке Участники">
+                                        <i data-lucide="credit-card" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                `}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Таблица "Люди и суммы"
+            const tbody = document.getElementById('summaryTableBody');
+            tbody.innerHTML = calc.stats.map(st => {
+                const cents = Math.round(st.net * 100);
+                let badgeClass = 'bg-slate-100 text-slate-600';
+                let hint = 'В расчёте';
+                if (cents > 0) {
+                    badgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+                    hint = 'Должны получить';
+                } else if (cents < 0) {
+                    badgeClass = 'bg-rose-50 text-rose-700 border border-rose-200';
+                    hint = 'Нужно перевести';
+                }
+                return `
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="py-3.5 px-4 sm:px-5 font-semibold text-slate-900">${escapeHtml(st.name)}</td>
+                        <td class="py-3.5 px-3 text-right text-slate-700 tabular-nums">${formatMoney(st.paid)}</td>
+                        <td class="py-3.5 px-3 text-right text-slate-500 tabular-nums">${formatMoney(st.owed)}</td>
+                        <td class="py-3.5 px-3 text-right text-indigo-600 tabular-nums">${st.sent > 0 ? formatMoney(st.sent) : '—'}</td>
+                        <td class="py-3.5 px-3 text-right text-emerald-600 tabular-nums">${st.received > 0 ? formatMoney(st.received) : '—'}</td>
+                        <td class="py-3.5 px-4 sm:px-5 text-right">
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums ${badgeClass}" title="${hint}">
+                                ${formatSignedMoney(st.net)}
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // История оплаченных переводов
+            document.getElementById('settlementsCountBadge').textContent = state.settlements.length;
+            const historyList = document.getElementById('settlementsHistoryList');
+            if (state.settlements.length === 0) {
+                historyList.innerHTML = `
+                    <div class="p-6 text-center text-sm text-slate-400">
+                        Пока нет отмеченных оплат. Как только кто-то скинет деньги — нажмите «Отметить оплаченным».
+                    </div>
+                `;
+            } else {
+                const sorted = [...state.settlements].reverse();
+                historyList.innerHTML = sorted.map(s => `
+                    <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/50 transition-colors">
+                        <div class="flex items-start sm:items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                                <i data-lucide="check" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                                    <span>${escapeHtml(s.from)}</span>
+                                    <span class="text-slate-400">→</span>
+                                    <span>${escapeHtml(s.to)}</span>
+                                    <span class="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md text-xs">${formatMoney(s.amount)}</span>
+                                </div>
+                                <div class="text-xs text-slate-400 mt-0.5">
+                                    ${escapeHtml(s.timestamp)}${s.note ? ' • ' + escapeHtml(s.note) : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="undoSettlement('${s.id}')" class="self-end sm:self-center inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors">
+                            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+                            Отменить
+                        </button>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function renderExpenseFormControls() {
+            const payerSelect = document.getElementById('expPayer');
+            const filterPayer = document.getElementById('expenseFilterPayer');
+            const currentPayer = payerSelect.value;
+            const currentFilter = filterPayer.value || 'all';
+
+            payerSelect.innerHTML = state.participants.map(p =>
+                `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`
+            ).join('');
+            if (state.participants.some(p => p.name === currentPayer)) {
+                payerSelect.value = currentPayer;
+            }
+
+            filterPayer.innerHTML = `<option value="all">Все плательщики</option>` +
+                state.participants.map(p =>
+                    `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`
+                ).join('');
+            filterPayer.value = currentFilter;
+
+            const checkboxesContainer = document.getElementById('expParticipantsCheckboxes');
+            const previouslyChecked = Array.from(checkboxesContainer.querySelectorAll('input:checked')).map(i => i.value);
+            const useAllDefault = previouslyChecked.length === 0 && !document.getElementById('editExpenseId').value;
+
+            checkboxesContainer.innerHTML = state.participants.map(p => {
+                const checked = useAllDefault || previouslyChecked.includes(p.name);
+                return `
+                    <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer text-sm font-medium select-none transition has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-800">
+                        <input type="checkbox" value="${escapeHtml(p.name)}" ${checked ? 'checked' : ''} onchange="updateLiveSharePreview()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                        <span>${escapeHtml(p.name)}</span>
+                    </label>
+                `;
+            }).join('');
+
+            const dateInput = document.getElementById('expDate');
+            if (!dateInput.value) {
+                dateInput.value = new Date().toISOString().split('T')[0];
+            }
+
+            updateLiveSharePreview();
+        }
+
+        function updateLiveSharePreview() {
+            const amount = parseFloat(document.getElementById('expAmount').value) || 0;
+            const checkedCount = document.querySelectorAll('#expParticipantsCheckboxes input:checked').length;
+            const share = checkedCount > 0 ? amount / checkedCount : 0;
+            document.getElementById('liveSharePreview').textContent = formatMoney(share);
+        }
+
+        function toggleAllExpParticipants() {
+            const boxes = Array.from(document.querySelectorAll('#expParticipantsCheckboxes input[type="checkbox"]'));
+            const allChecked = boxes.every(b => b.checked);
+            boxes.forEach(b => b.checked = !allChecked);
+            updateLiveSharePreview();
+        }
+
+        function renderExpenses() {
+            const search = (document.getElementById('expenseSearch').value || '').toLowerCase().trim();
+            const payerFilter = document.getElementById('expenseFilterPayer').value || 'all';
+            const allNames = state.participants.map(p => p.name);
+
+            const filtered = state.expenses.filter(exp => {
+                const matchSearch = !search || exp.desc.toLowerCase().includes(search) || exp.payer.toLowerCase().includes(search);
+                const matchPayer = payerFilter === 'all' || exp.payer === payerFilter;
+                return matchSearch && matchPayer;
+            });
+
+            const tbody = document.getElementById('expensesTableBody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Траты не найдены</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(exp => {
+                const isAll = exp.forWhom.length === allNames.length && allNames.every(n => exp.forWhom.includes(n));
+                const forLabel = isAll
+                    ? `<span class="inline-flex px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-semibold">Все (${allNames.length})</span>`
+                    : `<span class="text-xs text-slate-600">${exp.forWhom.map(escapeHtml).join(', ')}</span>`;
+                const share = exp.forWhom.length > 0 ? exp.amount / exp.forWhom.length : 0;
+
+                return `
+                    <tr class="hover:bg-slate-50/70 transition-colors">
+                        <td class="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">${formatDateRu(exp.date)}</td>
+                        <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(exp.desc)}</td>
+                        <td class="py-3 px-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">${formatMoney(exp.amount)}</td>
+                        <td class="py-3 px-4">
+                            <span class="inline-flex px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">${escapeHtml(exp.payer)}</span>
+                        </td>
+                        <td class="py-3 px-4">${forLabel}</td>
+                        <td class="py-3 px-3 text-right text-slate-500 tabular-nums whitespace-nowrap">${formatMoney(share)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <button onclick="startEditExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors" title="Редактировать">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Удалить">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderParticipants() {
+            const grid = document.getElementById('participantsCardsGrid');
+            grid.innerHTML = state.participants.map(p => {
+                const usedCount = state.expenses.filter(e => e.payer === p.name || e.forWhom.includes(p.name)).length;
+                const banksHtml = BANKS.map(bank => {
+                    const val = (p.cards && p.cards[bank]) ? p.cards[bank] : '';
+                    return `
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-medium text-slate-500 w-28 shrink-0">${bank}</span>
+                            <input type="text" value="${escapeHtml(val)}" placeholder="Номер карты / телефона"
+                                onchange="updateParticipantCard('${p.id}', '${bank}', this.value)"
+                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 focus:border-indigo-500 outline-none text-xs">
+                            <button type="button" onclick='copySingleCard("${p.id}", "${bank}")' class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 transition-colors shrink-0" title="Копировать">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 flex flex-col gap-3">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-sm">
+                                    ${escapeHtml(p.name.charAt(0).toUpperCase())}
+                                </div>
+                                <div>
+                                    <div class="font-bold text-slate-900">${escapeHtml(p.name)}</div>
+                                    <div class="text-xs text-slate-400">Участвует в ${usedCount} тратах</div>
+                                </div>
+                            </div>
+                            <button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Удалить участника">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Реквизиты для переводов</div>
+                            ${banksHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==================== ДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ ====================
+        function switchTab(tabName) {
+            activeTab = tabName;
+            document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+            document.getElementById('tab-' + tabName).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.className = 'tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap bg-white text-indigo-700 shadow-sm';
+                } else {
+                    btn.className = 'tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap text-slate-600 hover:text-slate-900';
+                }
+            });
+            lucide.createIcons();
+        }
+
+        // Добавление / редактирование расхода
+        function handleExpenseSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('editExpenseId').value;
+            const date = document.getElementById('expDate').value;
+            const desc = document.getElementById('expDesc').value.trim();
+            const amount = parseFloat(document.getElementById('expAmount').value);
+            const payer = document.getElementById('expPayer').value;
+            const forWhom = Array.from(document.querySelectorAll('#expParticipantsCheckboxes input:checked')).map(i => i.value);
+
+            if (!desc || isNaN(amount) || amount <= 0) {
+                showToast('Введите корректное описание и сумму', 'error');
+                return;
+            }
+            if (forWhom.length === 0) {
+                showToast('Выберите хотя бы одного участника', 'error');
+                return;
+            }
+
+            if (editId) {
+                const idx = state.expenses.findIndex(x => x.id === editId);
+                if (idx !== -1) {
+                    state.expenses[idx] = { id: editId, date, desc, amount, payer, forWhom };
+                    showToast('Расход обновлён');
+                }
+            } else {
+                state.expenses.push({
+                    id: 'exp_' + Date.now(),
+                    date, desc, amount, payer, forWhom
+                });
+                showToast('Расход добавлен');
+            }
+
+            saveState();
+            resetExpenseForm();
+            renderAll();
+        }
+
+        function startEditExpense(id) {
+            const exp = state.expenses.find(x => x.id === id);
+            if (!exp) return;
+            document.getElementById('editExpenseId').value = exp.id;
+            document.getElementById('expDate').value = exp.date;
+            document.getElementById('expDesc').value = exp.desc;
+            document.getElementById('expAmount').value = exp.amount;
+            document.getElementById('expPayer').value = exp.payer;
+
+            document.querySelectorAll('#expParticipantsCheckboxes input[type="checkbox"]').forEach(box => {
+                box.checked = exp.forWhom.includes(box.value);
+            });
+
+            document.getElementById('expenseFormTitle').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-indigo-600"></i> Редактировать расход`;
+            document.getElementById('submitExpenseBtn').innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Сохранить изменения</span>`;
+            document.getElementById('cancelEditExpenseBtn').classList.remove('hidden');
+            updateLiveSharePreview();
+            lucide.createIcons();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function resetExpenseForm() {
+            document.getElementById('editExpenseId').value = '';
+            document.getElementById('expDesc').value = '';
+            document.getElementById('expAmount').value = '';
+            document.getElementById('expenseFormTitle').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i> Добавить расход`;
+            document.getElementById('submitExpenseBtn').innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Сохранить расход</span>`;
+            document.getElementById('cancelEditExpenseBtn').classList.add('hidden');
+            document.querySelectorAll('#expParticipantsCheckboxes input[type="checkbox"]').forEach(b => b.checked = true);
+            updateLiveSharePreview();
+            lucide.createIcons();
+        }
+
+        function deleteExpense(id) {
+            state.expenses = state.expenses.filter(x => x.id !== id);
+            saveState();
+            renderAll();
+            showToast('Расход удалён', 'info');
+        }
+
+        // Оплата переводов
+        function openPayModal(from, to, amount) {
+            document.getElementById('payFromName').value = from;
+            document.getElementById('payToName').value = to;
+            document.getElementById('payFromLabel').textContent = from;
+            document.getElementById('payToLabel').textContent = to;
+            document.getElementById('payAmountInput').value = Number(amount).toFixed(2);
+            document.getElementById('payNoteInput').value = '';
+            openModal('payTransferModal');
+        }
+
+        function confirmSuggestedPayment(e) {
+            e.preventDefault();
+            const from = document.getElementById('payFromName').value;
+            const to = document.getElementById('payToName').value;
+            const amount = parseFloat(document.getElementById('payAmountInput').value);
+            const note = document.getElementById('payNoteInput').value.trim();
+
+            if (isNaN(amount) || amount <= 0) {
+                showToast('Введите корректную сумму', 'error');
+                return;
+            }
+
+            state.settlements.push({
+                id: 'stl_' + Date.now(),
+                from, to, amount, note,
+                timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+            });
+
+            saveState();
+            closeModal('payTransferModal');
+            renderAll();
+            showToast('Перевод отмечен как оплаченный');
+        }
+
+        function openManualTransferModal() {
+            const fromSel = document.getElementById('manualFrom');
+            const toSel = document.getElementById('manualTo');
+            const opts = state.participants.map(p => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('');
+            fromSel.innerHTML = opts;
+            toSel.innerHTML = opts;
+            if (state.participants.length > 1) toSel.selectedIndex = 1;
+            document.getElementById('manualAmount').value = '';
+            document.getElementById('manualNote').value = '';
+            openModal('manualTransferModal');
+        }
+
+        function confirmManualPayment(e) {
+            e.preventDefault();
+            const from = document.getElementById('manualFrom').value;
+            const to = document.getElementById('manualTo').value;
+            const amount = parseFloat(document.getElementById('manualAmount').value);
+            const note = document.getElementById('manualNote').value.trim();
+
+            if (from === to) {
+                showToast('Отправитель и получатель должны быть разными', 'error');
+                return;
+            }
+            if (isNaN(amount) || amount <= 0) {
+                showToast('Введите корректную сумму', 'error');
+                return;
+            }
+
+            state.settlements.push({
+                id: 'stl_' + Date.now(),
+                from, to, amount, note,
+                timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+            });
+
+            saveState();
+            closeModal('manualTransferModal');
+            renderAll();
+            showToast('Ручной перевод добавлен');
+        }
+
+        function undoSettlement(id) {
+            state.settlements = state.settlements.filter(s => s.id !== id);
+            saveState();
+            renderAll();
+            showToast('Оплата отменена, балансы пересчитаны', 'info');
+        }
+
+        // Участники и реквизиты
+        function handleAddParticipant(e) {
+            e.preventDefault();
+            const name = document.getElementById('newParticipantName').value.trim();
+            if (!name) return;
+            if (state.participants.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+                showToast('Участник с таким именем уже есть', 'error');
+                return;
+            }
+            state.participants.push({
+                id: 'p_' + Date.now(),
+                name,
+                cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' }
+            });
+            document.getElementById('newParticipantName').value = '';
+            saveState();
+            renderAll();
+            showToast(`Участник ${name} добавлен`);
+        }
+
+        function removeParticipant(id) {
+            const p = state.participants.find(x => x.id === id);
+            if (!p) return;
+            const hasExpenses = state.expenses.some(e => e.payer === p.name || e.forWhom.includes(p.name));
+            if (hasExpenses) {
+                showToast(`Нельзя удалить ${p.name}: есть связанные траты`, 'error');
+                return;
+            }
+            state.participants = state.participants.filter(x => x.id !== id);
+            saveState();
+            renderAll();
+            showToast(`Участник ${p.name} удалён`, 'info');
+        }
+
+        function updateParticipantCard(id, bank, value) {
+            const p = state.participants.find(x => x.id === id);
+            if (!p) return;
+            if (!p.cards) p.cards = {};
+            p.cards[bank] = value.trim();
+            saveState();
+            showToast('Реквизиты сохранены');
+        }
+
+        function copySingleCard(id, bank) {
+            const p = state.participants.find(x => x.id === id);
+            const val = p && p.cards ? p.cards[bank] : '';
+            if (!val) {
+                showToast('Поле реквизитов пустое', 'info');
+                return;
+            }
+            copyToClipboard(val, `Реквизиты (${bank}) скопированы`);
+        }
+
+        function copyRecipientCards(name) {
+            const text = getSavedBankSummary(name);
+            if (!text) {
+                showToast('Реквизиты ещё не добавлены', 'info');
+                return;
+            }
+            copyToClipboard(`${name}:\n${text}`, `Реквизиты (${name}) скопированы`);
+        }
+
+        // Модальные окна
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        // Экспорт / Импорт / Сброс
+        function exportDataJSON() {
+            const dataStr = JSON.stringify(state, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `delim-traty-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Файл JSON сохранён');
+        }
+
+        function importDataJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const parsed = JSON.parse(evt.target.result);
+                    if (Array.isArray(parsed.participants) && Array.isArray(parsed.expenses)) {
+                        state = {
+                            participants: parsed.participants,
+                            expenses: parsed.expenses,
+                            settlements: Array.isArray(parsed.settlements) ? parsed.settlements : []
+                        };
+                        saveState();
+                        renderAll();
+                        closeModal('utilsModal');
+                        showToast('Данные успешно импортированы');
+                    } else {
+                        showToast('Неверный формат файла JSON', 'error');
+                    }
+                } catch (err) {
+                    showToast('Ошибка чтения JSON', 'error');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function resetToDefaultData() {
+            state = getDefaultState();
+            saveState();
+            renderAll();
+            closeModal('utilsModal');
+            showToast('Данные сброшены к примеру из таблицы', 'info');
+        }
+
+        // Инициализация
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            switchTab('summary');
+            renderAll();
+        });
+    </script>
+</body>
+</html>

@@ -151,7 +151,7 @@
                         <button id="mobileUtilsBtn" onclick="openModal('utilsModal')" class="hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200" title="Данные и синхронизация">
                             <i data-lucide="database" class="w-5 h-5"></i>
                         </button>
-                        <button id="mobileAuthBtn" onclick="signInWithGoogle()" class="px-2.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold">
+                        <button id="mobileAuthBtn" onclick="signInWithGoogle()" class="hidden px-2.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold">
                             Войти
                         </button>
                         <button id="mobileLogoutBtn" onclick="signOutGoogle()" class="hidden p-2 rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-600 border border-slate-200" title="Выйти">
@@ -168,7 +168,7 @@
                         <span id="userEmailText" class="text-xs font-medium text-slate-700 truncate"></span>
                     </div>
 
-                    <button id="desktopLoginBtn" onclick="signInWithGoogle()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-200 transition-colors whitespace-nowrap">
+                    <button id="desktopLoginBtn" onclick="signInWithGoogle()" class="hidden inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-200 transition-colors whitespace-nowrap">
                         <i data-lucide="log-in" class="w-4 h-4"></i>
                         <span>Войти через Google</span>
                     </button>
@@ -228,7 +228,14 @@
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         <!-- ==================== ЭКРАН ВХОДА (GATE) ==================== -->
-        <section id="auth-view" class="fade-view max-w-lg mx-auto my-8 sm:my-14">
+        <section id="auth-loading-view" class="fade-view max-w-lg mx-auto my-8 sm:my-14">
+            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-8 text-center space-y-4">
+                <div class="w-12 h-12 rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin mx-auto" role="status" aria-label="Загрузка"></div>
+                <p class="text-sm font-medium text-slate-600">Проверяем авторизацию...</p>
+            </div>
+        </section>
+
+        <section id="auth-view" class="hidden fade-view max-w-lg mx-auto my-8 sm:my-14">
             <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 text-center space-y-5">
                 <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
                     <i data-lucide="shield-check" class="w-7 h-7"></i>
@@ -389,17 +396,29 @@
             <!-- ВКЛАДКА 2: РАСХОДЫ -->
             <div id="tab-expenses" class="fade-view hidden space-y-6">
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 id="expenseFormTitle" class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i>
-                            Добавить расход
-                        </h2>
-                        <button id="cancelEditExpenseBtn" onclick="resetExpenseForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100">
-                            Отменить редактирование
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">Расходы</h2>
+                        <button id="openExpenseFormBtn" onclick="openExpenseForm()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm shadow-indigo-200 transition-colors">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span>Добавить расход</span>
                         </button>
                     </div>
 
-                    <form id="expenseForm" onsubmit="handleExpenseSubmit(event)" class="space-y-4">
+                    <form id="expenseForm" onsubmit="handleExpenseSubmit(event)" class="hidden space-y-4 mt-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 id="expenseFormTitle" class="text-base font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i>
+                                Добавить расход
+                            </h3>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="cancelEditExpenseBtn" onclick="closeExpenseForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100">
+                                    Отменить редактирование
+                                </button>
+                                <button type="button" id="closeExpenseFormBtn" onclick="closeExpenseForm()" class="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg bg-slate-100">
+                                    Закрыть
+                                </button>
+                            </div>
+                        </div>
                         <input type="hidden" id="editExpenseId" value="">
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                             <div>
@@ -860,6 +879,7 @@
         function updateAuthUI(user) {
             const isAuthed = Boolean(user);
 
+            document.getElementById('auth-loading-view').classList.add('hidden');
             document.getElementById('auth-view').classList.toggle('hidden', isAuthed);
             document.getElementById('desktopLoginBtn').classList.toggle('hidden', isAuthed);
             document.getElementById('mobileAuthBtn').classList.toggle('hidden', isAuthed);
@@ -1880,6 +1900,9 @@
         window.startEditExpense = function(id) {
             const exp = currentTrip.expenses.find(x => x.id === id);
             if (!exp) return;
+            document.getElementById('expenseForm').classList.remove('hidden');
+            document.getElementById('openExpenseFormBtn').classList.add('hidden');
+            document.getElementById('closeExpenseFormBtn').classList.add('hidden');
             document.getElementById('editExpenseId').value = exp.id;
             document.getElementById('expDate').value = exp.date;
             document.getElementById('expDesc').value = exp.desc;
@@ -1900,8 +1923,23 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 
+        window.openExpenseForm = function() {
+            resetExpenseForm();
+            document.getElementById('expenseForm').classList.remove('hidden');
+            document.getElementById('openExpenseFormBtn').classList.add('hidden');
+            document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+            lucide.createIcons();
+        };
+
+        window.closeExpenseForm = function() {
+            resetExpenseForm();
+        };
+
         window.resetExpenseForm = function() {
             document.getElementById('editExpenseId').value = '';
+            document.getElementById('expenseForm').classList.add('hidden');
+            document.getElementById('openExpenseFormBtn').classList.remove('hidden');
+            document.getElementById('closeExpenseFormBtn').classList.remove('hidden');
             document.getElementById('expDesc').value = '';
             document.getElementById('expAmount').value = '';
             document.getElementById('expReceipt').value = '';

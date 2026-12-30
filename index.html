@@ -1830,47 +1830,46 @@
             })) showToast('Расход удалён', 'info');
         };
 
-        // ==================== МЕМЫ (r/Pikabu и r/KafkaFPS через meme-api.com) ====================
-        let memes = [];
-        const seenMemes = new Set();
-        async function loadMemes() {
-            if (memes.length) return;
-            const sub = Math.random() < 0.5 ? 'Pikabu' : 'KafkaFPS';
-            try {
-                const res = await fetch(`https://meme-api.com/gimme/${sub}/30`, { signal: AbortSignal.timeout(5000) });
-                const data = await res.json();
-                memes = (data.memes || []).filter(m => !m.nsfw && !m.spoiler && !seenMemes.has(m.url) && /\.(jpe?g|png|gif)$/i.test(m.url));
-            } catch (e) {
-                console.warn('Мемы не загрузились', e);
-            }
+        // ==================== КОТИКИ ПОСЛЕ ОПЛАТЫ (cataas.com) ====================
+        const CAT_PHRASES = ['Долг закрыт, кот доволен', 'Деньги ушли, дружба осталась', 'Мяу! Оплачено',
+            'Финансовый котик одобряет', 'Минус долг, плюс карма', 'Вот это щедрость!'];
+        let nextCat = null;
+        let lastPhrase = '';
+        function loadCat() {
+            const img = new Image();
+            img.alt = 'Гифка с котиком';
+            img.style.cssText = 'max-width:100%;max-height:70vh;min-width:220px;border-radius:16px';
+            img.src = 'https://cataas.com/cat/gif?t=' + Date.now(); // параметр, чтобы кот каждый раз был новый
+            return img;
         }
 
-        async function showMeme() {
-            await loadMemes();
-            const meme = memes.splice(Math.floor(Math.random() * memes.length), 1)[0];
-            if (!meme) return; // нет мема — остаётся обычное уведомление
-            seenMemes.add(meme.url);
-            const img = new Image();
-            img.alt = 'Случайный мем';
-            img.referrerPolicy = 'no-referrer';
-            img.style.cssText = 'max-width:100%;max-height:75vh;border-radius:16px';
-            img.onload = () => {
+        function showMeme() {
+            const img = nextCat || loadCat();
+            nextCat = null;
+            const show = () => {
                 document.getElementById('memeOverlay')?.remove();
+                const others = CAT_PHRASES.filter(p => p !== lastPhrase);
+                lastPhrase = others[Math.floor(Math.random() * others.length)];
                 const box = document.createElement('div');
                 box.id = 'memeOverlay';
-                box.className = 'fixed inset-0 z-[55] flex flex-col items-center justify-center gap-3 p-4 bg-slate-900/80 cursor-pointer';
+                box.className = 'fixed inset-0 z-[55] flex flex-col items-center justify-center gap-3 p-4 bg-slate-900/80 cursor-pointer text-center';
+                const title = document.createElement('p');
+                title.className = 'text-white text-xl font-bold';
+                title.textContent = lastPhrase;
                 const hint = document.createElement('p');
-                hint.className = 'text-white text-sm';
-                hint.textContent = 'Долг закрыт. Нажмите, чтобы закрыть мем';
-                box.append(img, hint);
+                hint.className = 'text-slate-300 text-sm';
+                hint.textContent = 'Нажмите, чтобы закрыть';
+                box.append(img, title, hint);
                 box.onclick = () => box.remove();
                 document.body.appendChild(box);
             };
-            img.src = meme.url;
+            // если котик не загрузился, остаётся обычное уведомление
+            if (!img.complete) img.onload = show;
+            else if (img.naturalWidth) show();
         }
 
         window.openPayModal = function(from, to, amount) {
-            loadMemes(); // заранее, чтобы мем появился сразу
+            nextCat = loadCat(); // заранее, чтобы котик появился сразу
             document.getElementById('payFromName').value = from;
             document.getElementById('payToName').value = to;
             document.getElementById('payFromLabel').textContent = from;

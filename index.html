@@ -680,7 +680,7 @@
             deleteDoc,
             onSnapshot,
             serverTimestamp,
-            runTransaction
+            writeBatch
         } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
         // Конфиг проекта Firebase (measurementId опционален)
@@ -928,9 +928,9 @@
             try {
                 updateSyncBadge('syncing', 'Загрузка...');
                 const snap = await getDocs(collection(db, TRIPS_COLLECTION));
-                lobbyTrips = snap.docs.map(d => normalizeTrip(d.id, d.data()))
-                    .filter(t => isOwner(t) || myParticipant(t))
-                    .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+                const all = await Promise.all(snap.docs.map(d => loadTrip(d.id, d.data())));
+                lobbyTrips = all.filter(t => isOwner(t) || myParticipant(t))
+                    .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
                 updateSyncBadge('synced', 'Firestore онлайн');
             } catch (err) {
                 handleFirestoreError(err, 'Чтение списка поездок');
@@ -938,16 +938,47 @@
             renderLobby();
         }
 
-        function tripPayload(trip) {
-            return { ...trip, revision: trip.revision + 1, updatedAtMs: Date.now(),
-                updatedBy: currentUser.email || currentUser.uid, updatedAt: serverTimestamp() };
+        // ==================== ХРАНЕНИЕ ====================
+        // trips/{id} + подколлекции participants, expenses, settlements
+        const SUBS = ['participants', 'expenses', 'settlements'];
+        const byId = (a, b) => a.id.localeCompare(b.id, 'en', { numeric: true });
+        const tripInfo = t => ({ id: t.id, name: t.name, currency: t.currency, startDate: t.startDate, endDate: t.endDate, createdBy: t.createdBy });
+
+        // Раскладывает поездку на документы: путь -> данные
+        function toDocs(t) {
+            const pid = name => t.participants.find(p => p.name === name)?.id || '';
+            const map = new Map();
+            t.participants.forEach(p => map.set('participants/' + p.id, p));
+            t.expenses.forEach(x => map.set('expenses/' + x.id, { ...x, by: x.by || '', payerId: pid(x.payer) }));
+            t.settlements.forEach(x => map.set('settlements/' + x.id, { ...x, fromId: pid(x.from), toId: pid(x.to) }));
+            return map;
+        }
+        const childRef = (tripId, path) => doc(db, TRIPS_COLLECTION, tripId, ...path.split('/'));
+
+        async function readSubs(tripId) {
+            const snaps = await Promise.all(SUBS.map(n => getDocs(collection(db, TRIPS_COLLECTION, tripId, n))));
+            return Object.fromEntries(SUBS.map((n, i) => [n, snaps[i].docs.map(d => ({ ...d.data(), id: d.id })).sort(byId)]));
         }
 
-        // Создание или полная перезапись поездки (новая, копия, импорт, демо)
-        async function persistTrip(trip) {
-            trip.createdBy = currentUser.email || currentUser.uid;
+        // Старый формат (всё в одном документе) распознаём по массиву participants
+        async function loadTrip(id, data) {
+            const legacy = Array.isArray(data.participants);
+            const trip = normalizeTrip(id, legacy ? data : { ...data, ...await readSubs(id) });
+            trip.legacy = legacy;
+            return trip;
+        }
+
+        // Новая поездка, копия, импорт, демо и перенос из старого формата
+        async function persistTrip(trip, keepCreator = false) {
+            if (!keepCreator) trip.createdBy = currentUser.email || currentUser.uid;
             try {
-                await setDoc(doc(db, TRIPS_COLLECTION, trip.id), tripPayload(trip));
+                const old = await readSubs(trip.id);
+                const next = toDocs(trip);
+                const batch = writeBatch(db);
+                batch.set(doc(db, TRIPS_COLLECTION, trip.id), tripInfo(trip));
+                SUBS.forEach(n => old[n].forEach(x => { if (!next.has(`${n}/${x.id}`)) batch.delete(childRef(trip.id, `${n}/${x.id}`)); }));
+                next.forEach((data, path) => batch.set(childRef(trip.id, path), data));
+                await batch.commit();
                 return true;
             } catch (err) {
                 handleFirestoreError(err, 'Сохранение поездки');
@@ -955,23 +986,24 @@
             }
         }
 
-        // Изменение поверх свежих данных из базы, чтобы участники не затирали правки друг друга
+        // Записывает только те документы, которые реально изменились
         async function mutateTrip(change) {
-            const ref = doc(db, TRIPS_COLLECTION, currentTripId);
+            if (!navigator.onLine) { showErrorBanner('Нет интернета: изменение не сохранено.'); return false; }
+            const tripId = currentTripId;
+            const next = structuredClone(currentTrip);
+            if (change(next) === false) return false;
+            const before = toDocs(currentTrip);
+            const after = toDocs(next);
+            const batch = writeBatch(db);
+            after.forEach((data, path) => {
+                if (JSON.stringify(data) !== JSON.stringify(before.get(path))) batch.set(childRef(tripId, path), data);
+            });
+            before.forEach((_, path) => { if (!after.has(path)) batch.delete(childRef(tripId, path)); });
             try {
-                const result = await runTransaction(db, async tx => {
-                    const snap = await tx.get(ref);
-                    if (!snap.exists()) return null;
-                    const trip = normalizeTrip(snap.id, snap.data());
-                    if (change(trip) === false) return null;
-                    tx.set(ref, tripPayload(trip), { merge: true });
-                    return trip;
-                });
-                if (!result) return false;
-                if (currentTripId === result.id) { currentTrip = result; safeRender(); }
+                await batch.commit();
                 return true;
             } catch (err) {
-                handleFirestoreError(err, 'Сохранение поездки');
+                handleFirestoreError(err, 'Сохранение');
                 return false;
             }
         }
@@ -979,7 +1011,11 @@
         async function deleteTripById(tripId) {
             if (!isOwner(lobbyTrips.find(t => t.id === tripId))) return;
             try {
-                await deleteDoc(doc(db, TRIPS_COLLECTION, tripId));
+                const old = await readSubs(tripId);
+                const batch = writeBatch(db);
+                SUBS.forEach(n => old[n].forEach(x => batch.delete(childRef(tripId, `${n}/${x.id}`))));
+                batch.delete(doc(db, TRIPS_COLLECTION, tripId));
+                await batch.commit();
             } catch (err) {
                 handleFirestoreError(err, 'Удаление поездки');
             }
@@ -996,11 +1032,17 @@
 
         function subscribeToTrip(tripId) {
             stopFirestoreSubscriptions();
-            unsubscribeTrip = onSnapshot(doc(db, TRIPS_COLLECTION, tripId), snap => {
-                if (!snap.exists() || currentTripId !== tripId) return;
-                currentTrip = normalizeTrip(snap.id, snap.data());
+            const fail = err => handleFirestoreError(err, 'Синхронизация поездки');
+            const apply = patch => {
+                if (currentTripId !== tripId || !currentTrip) return;
+                currentTrip = { ...currentTrip, ...patch };
                 safeRender();
-            }, err => handleFirestoreError(err, 'Синхронизация поездки'));
+            };
+            const stops = SUBS.map(n => onSnapshot(collection(db, TRIPS_COLLECTION, tripId, n), snap => {
+                const list = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort(byId);
+                apply({ [n]: n === 'participants' ? list.map(migrateParticipant) : list });
+            }, fail));
+            unsubscribeTrip = () => stops.forEach(stop => stop());
         }
 
         // ==================== КТО ВЫ В ЭТОЙ ПОЕЗДКЕ ====================
@@ -1097,7 +1139,17 @@
             let trip = null;
             try {
                 const snap = await getDoc(doc(db, TRIPS_COLLECTION, tripId));
-                if (snap.exists()) trip = normalizeTrip(snap.id, snap.data());
+                if (snap.exists()) trip = await loadTrip(snap.id, snap.data());
+                if (trip?.legacy) {
+                    if (!isOwner(trip)) {
+                        showToast('Поездку должен один раз открыть её создатель, чтобы обновить формат', 'info');
+                        return goToLobby();
+                    }
+                    trip.participants.forEach(p => { p.bankAccounts = p.bankAccounts.filter(a => a.bankName || a.accountNumber || a.phone || a.note); });
+                    if (!await persistTrip(trip, true)) return goToLobby();
+                    trip = await loadTrip(trip.id, tripInfo(trip));
+                    showToast('Поездка переведена на новый формат');
+                }
             } catch (err) {
                 handleFirestoreError(err, 'Открытие поездки');
             }

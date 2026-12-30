@@ -55,6 +55,15 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
+        @media (max-width: 639px) {
+            #tripNav .tab-btn { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 2px; font-size: 11px; }
+            #trip-view table { min-width: 0; }
+            #trip-view thead { display: none; }
+            #trip-view table, #trip-view tbody, #trip-view tr { display: block; }
+            #trip-view tr { padding: 10px 16px; }
+            #trip-view td { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; text-align: right; white-space: normal; }
+            #trip-view td::before { content: attr(data-label); color: #64748b; font-weight: 500; text-align: left; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased">
@@ -133,7 +142,7 @@
                 <nav id="tripNav" class="bg-slate-100 p-1 rounded-xl flex w-full sm:w-auto shrink-0" aria-label="Вкладки поездки">
                     <button data-tab="summary" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
                         <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
-                        <span>Итоги и переводы</span>
+                        <span>Итоги<span class="hidden sm:inline"> и переводы</span></span>
                     </button>
                     <button data-tab="expenses" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
                         <i data-lucide="receipt" class="w-4 h-4"></i>
@@ -210,6 +219,7 @@
 
         <!-- ==================== ЭКРАН ПОЕЗДКИ ==================== -->
         <section id="trip-view" class="hidden space-y-6">
+            <button type="button" onclick="inviteToTrip()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-indigo-200 bg-white text-indigo-700 text-sm font-semibold">Пригласить по ссылке</button>
 
             <!-- ВКЛАДКА 1: ИТОГИ И ПЕРЕВОДЫ -->
             <div id="tab-summary" class="fade-view space-y-6">
@@ -391,9 +401,9 @@
                         <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                             <div class="relative">
                                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                                <input type="text" id="expenseSearch" oninput="renderExpenses()" placeholder="Поиск по названию..." class="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:border-indigo-500 outline-none">
+                                <input type="text" id="expenseSearch" oninput="renderTripView()" placeholder="Поиск по названию..." class="w-full sm:w-56 pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:border-indigo-500 outline-none">
                             </div>
-                            <select id="expenseFilterPayer" onchange="renderExpenses()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
+                            <select id="expenseFilterPayer" onchange="renderTripView()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
                                 <option value="all">Все плательщики</option>
                             </select>
                         </div>
@@ -833,6 +843,15 @@
         const myParticipant = (trip = currentTrip) => trip?.participants.find(p => p.uid === currentUser?.uid);
         const canEdit = p => Boolean(p) && (isAdmin() || p.uid === currentUser?.uid);
 
+        const isOwner = (t = currentTrip) => isAdmin() || (Boolean(t?.createdBy) && [currentUser?.uid, currentUser?.email].includes(t.createdBy));
+        // Оплату отмечают отправитель или получатель; если оба ещё не заходили, то создатель поездки
+        function canPay(from, to, t = currentTrip) {
+            const sides = t.participants.filter(p => p.name === from || p.name === to);
+            return sides.some(p => p.uid === currentUser.uid) || (isOwner(t) && !sides.some(p => p.uid));
+        }
+        const canExpense = (x, t = currentTrip) => isOwner(t) || x.by === currentUser.uid || myParticipant(t)?.name === x.payer;
+        const denyPay = () => showToast('Отметить может только тот, кто платит или получает', 'error');
+
         function updateSyncBadge(state, text) {
             const color = { synced: 'bg-emerald-500', syncing: 'bg-amber-500', error: 'bg-rose-500' }[state] || 'bg-slate-400';
             document.getElementById('syncStatusBadge').innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${color}"></span><span>${escapeHtml(text)}</span>`;
@@ -891,6 +910,7 @@
             const rawParticipants = Array.isArray(raw.participants) ? raw.participants : [];
             return {
                 id: raw.id || id,
+                createdBy: raw.createdBy || '',
                 name: raw.name || 'Без названия',
                 currency: raw.currency || 'BYN',
                 startDate: raw.startDate || '',
@@ -909,6 +929,7 @@
                 updateSyncBadge('syncing', 'Загрузка...');
                 const snap = await getDocs(collection(db, TRIPS_COLLECTION));
                 lobbyTrips = snap.docs.map(d => normalizeTrip(d.id, d.data()))
+                    .filter(t => isOwner(t) || myParticipant(t))
                     .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
                 updateSyncBadge('synced', 'Firestore онлайн');
             } catch (err) {
@@ -924,6 +945,7 @@
 
         // Создание или полная перезапись поездки (новая, копия, импорт, демо)
         async function persistTrip(trip) {
+            trip.createdBy = currentUser.email || currentUser.uid;
             try {
                 await setDoc(doc(db, TRIPS_COLLECTION, trip.id), tripPayload(trip));
                 return true;
@@ -955,6 +977,7 @@
         }
 
         async function deleteTripById(tripId) {
+            if (!isOwner(lobbyTrips.find(t => t.id === tripId))) return;
             try {
                 await deleteDoc(doc(db, TRIPS_COLLECTION, tripId));
             } catch (err) {
@@ -1107,6 +1130,13 @@
             lucide.createIcons();
         };
 
+        window.inviteToTrip = async function() {
+            const url = window.location.href;
+            if (navigator.share) {
+                try { await navigator.share({ title: currentTrip.name, url }); } catch (_) {}
+            } else copyToClipboard(url, 'Ссылка скопирована');
+        };
+
         window.refreshLobby = async function() {
             await loadAllTripsForLobby();
             showToast('Список поездок обновлён', 'info');
@@ -1163,7 +1193,7 @@
             };
 
             closeModal('createTripModal');
-            await persistTrip(newTrip, { isNew: true });
+            await persistTrip(newTrip);
             showToast('Поездка создана');
             await openTrip(id);
         };
@@ -1179,7 +1209,7 @@
                 revision: 0,
                 updatedAtMs: Date.now()
             };
-            await persistTrip(copy, { isNew: true });
+            await persistTrip(copy);
             await loadAllTripsForLobby();
             showToast('Поездка дублирована');
         };
@@ -1206,7 +1236,7 @@
             if (!lobbyTrips.length) {
                 grid.innerHTML = `
                     <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-4">
-                        <p class="text-slate-500">Пока нет ни одной поездки.</p>
+                        <p class="text-slate-500">Пока нет ваших поездок. Создайте свою или откройте ссылку-приглашение.</p>
                         <div class="flex flex-wrap items-center justify-center gap-2">
                             <button onclick="openCreateTripModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Создать поездку</button>
                             <button onclick="seedFirestoreDemo()" class="${isAdmin() ? '' : 'hidden'} px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Загрузить демо-поездку</button>
@@ -1242,9 +1272,9 @@
                             <button onclick='duplicateTrip(${JSON.stringify(trip.id)})' class="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors" title="Дублировать">
                                 <i data-lucide="copy" class="w-4 h-4"></i>
                             </button>
-                            <button onclick='askDeleteTrip(${JSON.stringify(trip.id)}, ${JSON.stringify(trip.name)})' class="p-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors" title="Удалить">
+                            ${isOwner(trip) ? `<button onclick='askDeleteTrip(${JSON.stringify(trip.id)}, ${JSON.stringify(trip.name)})' class="p-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors" title="Удалить">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
-                            </button>
+                            </button>` : ''}
                         </div>
                     </div>
                 `;
@@ -1328,6 +1358,10 @@
             renderExpenseFormControls(cur);
             renderExpenses(cur);
             renderParticipants();
+            document.querySelectorAll('#trip-view table').forEach(table => {
+                const heads = [...table.querySelectorAll('th')].map(th => th.textContent.trim());
+                table.querySelectorAll('tbody tr').forEach(tr => [...tr.cells].forEach((td, i) => { if (!td.colSpan || td.colSpan === 1) td.dataset.label = heads[i]; }));
+            });
             lucide.createIcons();
         }
 
@@ -1409,10 +1443,10 @@
                                 </span>
                             </div>
                             <div class="flex items-center gap-2 pt-2 border-t border-slate-200/70">
-                                <button onclick='openPayModal(${JSON.stringify(t.from)}, ${JSON.stringify(t.to)}, ${t.amount.toFixed(2)})' class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition-colors">
+                                ${canPay(t.from, t.to) ? `<button onclick='openPayModal(${JSON.stringify(t.from)}, ${JSON.stringify(t.to)}, ${t.amount.toFixed(2)})' class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition-colors">
                                     <i data-lucide="check" class="w-4 h-4"></i>
                                     Отметить оплаченным
-                                </button>
+                                </button>` : '<span class="flex-1 text-xs text-slate-400">Отметят участники перевода</span>'}
                                 ${accounts.length ? `
                                     <button type="button" onclick="toggleTransferBanks('${panelId}')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
                                         <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
@@ -1468,10 +1502,10 @@
                                 <div class="text-xs text-slate-400">${escapeHtml(s.timestamp || '')}${s.note ? ' • ' + escapeHtml(s.note) : ''}</div>
                             </div>
                         </div>
-                        <button onclick="undoSettlement('${s.id}')" class="self-end sm:self-center inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">
+                        ${canPay(s.from, s.to) ? `<button onclick="undoSettlement('${s.id}')" class="self-end sm:self-center inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">
                             <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
                             Отменить
-                        </button>
+                        </button>` : ''}
                     </div>
                 `).join('');
             }
@@ -1557,8 +1591,7 @@
                         <td class="py-3 px-4">${forHtml}</td>
                         <td class="py-3 px-3 text-right text-slate-500 tabular-nums whitespace-nowrap">${formatMoney(share, cur)}</td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
-                            <button onclick="startEditExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="Редактировать"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                            <button onclick="deleteExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            ${canExpense(exp) ? `<button onclick="startEditExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="Редактировать"><i data-lucide="pencil" class="w-4 h-4"></i></button><button onclick="deleteExpense('${exp.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
                         </td>
                     </tr>
                 `;
@@ -1627,7 +1660,7 @@
                                     <div class="text-xs text-slate-400">Участвует в ${count} тратах</div>
                                 </div>
                             </div>
-                            ${!p.uid || mine ? `<button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить участника"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                            ${isOwner() ? `<button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить участника"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
                         </div>
                         ${p.uid === currentUser.uid ? '<div class="text-xs font-semibold text-indigo-700">Это вы</div>' : ''}
                         ${!p.uid && !myParticipant() ? `<button type="button" onclick="claimParticipant('${p.id}')" class="py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Это я</button>` : ''}
@@ -1661,7 +1694,9 @@
             const item = { id: editId || 'exp_' + Date.now(), date, desc, amount, payer, forWhom };
             const ok = await mutateTrip(t => {
                 const idx = t.expenses.findIndex(x => x.id === item.id);
-                if (idx === -1) t.expenses.push(item); else t.expenses[idx] = item;
+                if (idx === -1) t.expenses.push({ ...item, by: currentUser.uid });
+                else if (canExpense(t.expenses[idx], t)) t.expenses[idx] = { ...item, by: t.expenses[idx].by || '' };
+                else return false;
             });
             if (ok) { resetExpenseForm(); showToast(editId ? 'Расход обновлён' : 'Расход добавлен'); }
         };
@@ -1698,7 +1733,12 @@
         };
 
         window.deleteExpense = async function(id) {
-            if (await mutateTrip(t => { t.expenses = t.expenses.filter(x => x.id !== id); })) showToast('Расход удалён', 'info');
+            if (!confirm('Удалить этот расход?')) return;
+            if (await mutateTrip(t => {
+                const x = t.expenses.find(e => e.id === id);
+                if (!x || !canExpense(x, t)) return false;
+                t.expenses = t.expenses.filter(e => e.id !== id);
+            })) showToast('Расход удалён', 'info');
         };
 
         window.openPayModal = function(from, to, amount) {
@@ -1724,7 +1764,8 @@
                 from, to, amount, note,
                 timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
             };
-            if (await mutateTrip(t => { t.settlements.push(item); })) { closeModal('payTransferModal'); showToast('Оплата отмечена'); }
+            if (!canPay(item.from, item.to)) return denyPay();
+            if (await mutateTrip(t => { if (!canPay(item.from, item.to, t)) return false; t.settlements.push(item); })) { closeModal('payTransferModal'); showToast('Оплата отмечена'); }
         };
 
         window.openManualTransferModal = function() {
@@ -1751,11 +1792,16 @@
                 from, to, amount, note,
                 timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
             };
-            if (await mutateTrip(t => { t.settlements.push(item); })) { closeModal('manualTransferModal'); showToast('Ручной перевод добавлен'); }
+            if (!canPay(item.from, item.to)) return denyPay();
+            if (await mutateTrip(t => { if (!canPay(item.from, item.to, t)) return false; t.settlements.push(item); })) { closeModal('manualTransferModal'); showToast('Ручной перевод добавлен'); }
         };
 
         window.undoSettlement = async function(id) {
-            if (await mutateTrip(t => { t.settlements = t.settlements.filter(x => x.id !== id); })) showToast('Оплата отменена', 'info');
+            if (await mutateTrip(t => {
+                const x = t.settlements.find(v => v.id === id);
+                if (!x || !canPay(x.from, x.to, t)) return false;
+                t.settlements = t.settlements.filter(v => v.id !== id);
+            })) showToast('Оплата отменена', 'info');
         };
 
         window.handleAddParticipant = async function(e) {
@@ -1774,7 +1820,7 @@
         window.removeParticipant = async function(id) {
             const ok = await mutateTrip(t => {
                 const p = t.participants.find(x => x.id === id);
-                if (!p || (p.uid && !canEdit(p))) return false;
+                if (!p || !isOwner(t)) return false;
                 const used = t.expenses.some(e => e.payer === p.name || (e.forWhom || []).includes(p.name))
                     || t.settlements.some(x => x.from === p.name || x.to === p.name);
                 if (used) return false;

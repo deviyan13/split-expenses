@@ -901,14 +901,22 @@
                 const img = document.getElementById('userAvatarImg');
                 fallback.textContent = (email.charAt(0) || 'G').toUpperCase();
                 if (user.photoURL) {
-                    img.src = user.photoURL;
-                    img.classList.remove('hidden');
-                    fallback.classList.add('hidden');
+                    img.dataset.avatarUrl = user.photoURL;
+                    loadAvatarImage(img);
                 } else {
+                    img.removeAttribute('src');
+                    delete img.dataset.avatarUrl;
+                    delete img.dataset.avatarRequest;
                     img.classList.add('hidden');
                     fallback.classList.remove('hidden');
                 }
             } else {
+                const img = document.getElementById('userAvatarImg');
+                img.removeAttribute('src');
+                delete img.dataset.avatarUrl;
+                delete img.dataset.avatarRequest;
+                img.classList.add('hidden');
+                document.getElementById('userAvatarFallback').classList.remove('hidden');
                 ['lobby-view', 'trip-view', 'tripSubBar', 'mobileLobbyBtn', 'inviteBtn'].forEach(id => document.getElementById(id).classList.add('hidden'));
                 ['whoModal', 'utilsModal'].forEach(closeModal);
             }
@@ -924,6 +932,72 @@
             return currentUser?.emailVerified === true && currentUser.email?.toLowerCase() === ADMIN_EMAIL;
         }
         const myParticipant = (trip = currentTrip) => trip?.participants.find(p => p.uid === currentUser?.uid);
+        const participantByName = name => currentTrip?.participants.find(p => p.name === name);
+        const avatarMarkup = (participant, size = 'w-6 h-6') => {
+            const name = participant?.name || 'Участник';
+            const photoURL = participant?.photoURL || '';
+            return `<span class="inline-flex ${size} shrink-0 relative rounded-full overflow-hidden bg-indigo-100 text-indigo-700 font-bold items-center justify-center" title="${escapeHtml(name)}">
+                <img data-avatar-url="${escapeHtml(photoURL)}" alt="" class="hidden absolute inset-0 w-full h-full object-cover">
+                <span class="${size.includes('w-9') ? 'text-sm' : 'text-[10px]'} leading-none">${escapeHtml(name.charAt(0).toUpperCase())}</span>
+            </span>`;
+        };
+        function loadAvatarImage(img) {
+            const url = img.dataset.avatarUrl;
+            const fallback = img.nextElementSibling;
+            if (!url || !fallback || img.dataset.avatarRequest === url) return;
+            img.dataset.avatarRequest = url;
+            img.onload = () => {
+                if (img.dataset.avatarUrl !== url) return;
+                img.classList.remove('hidden');
+                fallback.classList.add('hidden');
+                if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+            };
+            img.onerror = () => {
+                if (img.dataset.avatarUrl !== url) return;
+                img.classList.add('hidden');
+                fallback.classList.remove('hidden');
+            };
+            img.removeAttribute('src');
+            img.classList.add('hidden');
+            fallback.classList.remove('hidden');
+            const displayImage = async () => {
+                try {
+                    if (!url.startsWith('https://')) throw new Error('Unsupported avatar URL');
+                    if (!('caches' in window)) throw new Error('Browser cache is unavailable');
+                    const cache = await caches.open('split-expenses-google-avatars-v1');
+                    let response = await cache.match(url);
+                    if (!response) {
+                        response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+                        if (!response.ok) throw new Error('Avatar request failed');
+                        await cache.put(url, response.clone());
+                    }
+                    if (img.dataset.avatarUrl !== url) return;
+                    img.src = URL.createObjectURL(await response.blob());
+                } catch {
+                    if (img.dataset.avatarUrl !== url) return;
+                    img.src = url;
+                }
+            };
+            displayImage();
+        }
+        function loadAvatarImages(root = document) {
+            root.querySelectorAll('img[data-avatar-url]').forEach(loadAvatarImage);
+        }
+        function syncCurrentParticipantAvatar() {
+            const participant = myParticipant();
+            const photoURL = currentUser?.photoURL;
+            if (!participant || !photoURL || participant.photoURL === photoURL) return false;
+
+            if (navigator.onLine) {
+                void mutateTrip(t => {
+                    const linkedParticipant = t.participants.find(p => p.uid === currentUser.uid);
+                    if (!linkedParticipant || linkedParticipant.photoURL === photoURL) return false;
+                    linkedParticipant.photoURL = photoURL;
+                });
+            }
+            participant.photoURL = photoURL;
+            return true;
+        }
         const canEdit = p => Boolean(p) && (isAdmin() || p.uid === currentUser?.uid);
 
         const isOwner = (t = currentTrip) => isAdmin() || (Boolean(t?.createdBy) && [currentUser?.uid, currentUser?.email].includes(t.createdBy));
@@ -962,7 +1036,8 @@
                 name: p?.name || 'Участник',
                 bankAccounts: [],
                 uid: p?.uid || '',
-                email: p?.email || ''
+                email: p?.email || '',
+                photoURL: typeof p?.photoURL === 'string' ? p.photoURL : ''
             };
 
             if (Array.isArray(p?.bankAccounts)) {
@@ -1136,8 +1211,9 @@
             if (myParticipant()) return;
             const free = currentTrip.participants.filter(p => !p.uid);
             document.getElementById('whoList').innerHTML = free.map(p =>
-                `<button type="button" onclick="claimParticipant('${p.id}')" class="w-full text-left px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-indigo-50 font-semibold text-sm">${escapeHtml(p.name)}</button>`
+                `<button type="button" onclick="claimParticipant('${p.id}')" class="w-full inline-flex items-center gap-2 text-left px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-indigo-50 font-semibold text-sm">${avatarMarkup(p)}${escapeHtml(p.name)}</button>`
             ).join('');
+            loadAvatarImages(document.getElementById('whoList'));
             document.getElementById('whoName').value = '';
             openModal('whoModal');
         }
@@ -1148,6 +1224,7 @@
                 if (!p || p.uid || myParticipant(t)) return false;
                 p.uid = currentUser.uid;
                 p.email = currentUser.email || '';
+                p.photoURL = currentUser.photoURL || '';
             });
             closeModal('whoModal');
             showToast(ok ? 'Готово, теперь можно заполнить свои реквизиты' : 'Не удалось выбрать участника', ok ? 'success' : 'error');
@@ -1160,7 +1237,7 @@
             if (!name) return;
             const ok = await mutateTrip(t => {
                 if (myParticipant(t) || t.participants.some(p => p.name.toLowerCase() === name.toLowerCase())) return false;
-                t.participants.push({ id: 'p_' + Date.now(), name, bankAccounts: [], uid: currentUser.uid, email: currentUser.email || '' });
+                t.participants.push({ id: 'p_' + Date.now(), name, bankAccounts: [], uid: currentUser.uid, email: currentUser.email || '', photoURL: currentUser.photoURL || '' });
             });
             if (!ok) return showToast('Такое имя уже есть: выберите его из списка или введите другое', 'error');
             closeModal('whoModal');
@@ -1250,6 +1327,7 @@
             currentTrip = trip;
             currentView = 'trip';
             activeTab = 'summary';
+            syncCurrentParticipantAvatar();
 
             document.getElementById('lobby-view').classList.add('hidden');
             document.getElementById('trip-view').classList.remove('hidden');
@@ -1503,6 +1581,7 @@
                 const heads = [...table.querySelectorAll('th')].map(th => th.textContent.trim());
                 table.querySelectorAll('tbody tr').forEach(tr => [...tr.cells].forEach((td, i) => { if (!td.colSpan || td.colSpan === 1) td.dataset.label = heads[i]; }));
             });
+            loadAvatarImages(document.getElementById('trip-view'));
             lucide.createIcons();
         }
 
@@ -1575,9 +1654,9 @@
                         <div class="flex flex-col justify-between p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white transition-all gap-3">
                             <div class="flex items-center justify-between gap-2">
                                 <div class="flex items-center gap-2 min-w-0">
-                                    <span class="font-bold text-slate-900 truncate">${escapeHtml(t.from)}</span>
+                                    <span class="inline-flex items-center gap-1.5 min-w-0">${avatarMarkup(participantByName(t.from), 'w-5 h-5')}<span class="font-bold text-slate-900 truncate">${escapeHtml(t.from)}</span></span>
                                     <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
-                                    <span class="font-bold text-emerald-700 truncate">${escapeHtml(t.to)}</span>
+                                    <span class="inline-flex items-center gap-1.5 min-w-0">${avatarMarkup(participantByName(t.to), 'w-5 h-5')}<span class="font-bold text-emerald-700 truncate">${escapeHtml(t.to)}</span></span>
                                 </div>
                                 <span class="text-base font-extrabold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-xl border border-indigo-100 whitespace-nowrap">
                                     ${formatMoney(t.amount, cur)}
@@ -1609,7 +1688,7 @@
                 else if (cents < 0) badgeClass = 'bg-rose-50 text-rose-700 border border-rose-200';
                 return `
                     <tr class="hover:bg-slate-50/70">
-                        <td class="py-3.5 px-4 sm:px-5 font-semibold text-slate-900">${escapeHtml(st.name)}</td>
+                        <td class="py-3.5 px-4 sm:px-5 font-semibold text-slate-900"><span class="inline-flex items-center gap-2">${avatarMarkup(participantByName(st.name), 'w-6 h-6')}${escapeHtml(st.name)}</span></td>
                         <td class="py-3.5 px-3 text-right tabular-nums">${formatMoney(st.paid, cur)}</td>
                         <td class="py-3.5 px-3 text-right text-slate-500 tabular-nums">${formatMoney(st.owed, cur)}</td>
                         <td class="py-3.5 px-3 text-right text-indigo-600 tabular-nums">${st.sent > 0 ? formatMoney(st.sent, cur) : '—'}</td>
@@ -1635,9 +1714,9 @@
                             </div>
                             <div>
                                 <div class="text-sm font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
-                                    <span>${escapeHtml(s.from)}</span>
+                                    <span class="inline-flex items-center gap-1.5">${avatarMarkup(participantByName(s.from), 'w-5 h-5')}${escapeHtml(s.from)}</span>
                                     <span class="text-slate-400">→</span>
-                                    <span>${escapeHtml(s.to)}</span>
+                                    <span class="inline-flex items-center gap-1.5">${avatarMarkup(participantByName(s.to), 'w-5 h-5')}${escapeHtml(s.to)}</span>
                                     <span class="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md text-xs">${formatMoney(s.amount, cur)}</span>
                                 </div>
                                 <div class="text-xs text-slate-400">${escapeHtml(s.timestamp || '')}${s.note ? ' • ' + escapeHtml(s.note) : ''}</div>
@@ -1675,7 +1754,7 @@
                 return `
                     <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer text-sm font-medium select-none has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-800">
                         <input type="checkbox" value="${escapeHtml(p.name)}" ${checked ? 'checked' : ''} onchange="updateLiveSharePreview()" class="rounded border-slate-300 text-indigo-600 w-4 h-4">
-                        <span>${escapeHtml(p.name)}</span>
+                        ${avatarMarkup(p, 'w-5 h-5')}<span>${escapeHtml(p.name)}</span>
                     </label>
                 `;
             }).join('');
@@ -1754,8 +1833,8 @@
                 const isAll = allNames.length > 0 && exp.forWhom.length === allNames.length && allNames.every(n => exp.forWhom.includes(n));
                 const forHtml = isAll
                     ? `<span class="inline-flex px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-semibold">Все (${allNames.length})</span>`
-                    : `<span class="text-xs text-slate-600">${exp.forWhom.map(escapeHtml).join(', ')}</span>`;
-                const custom = exp.shares ? Object.entries(splitOf(exp)).map(([n, v]) => `${escapeHtml(n)} ${formatMoney(v, cur)}`).join(', ') : '';
+                    : `<span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">${exp.forWhom.map(n => `<span class="inline-flex items-center gap-1">${avatarMarkup(participantByName(n), 'w-4 h-4')}${escapeHtml(n)}</span>`).join('')}</span>`;
+                const custom = exp.shares ? Object.entries(splitOf(exp)).map(([n, v]) => `<span class="inline-flex items-center gap-1">${avatarMarkup(participantByName(n), 'w-4 h-4')}${escapeHtml(n)} ${formatMoney(v, cur)}</span>`).join('') : '';
                 const share = exp.forWhom.length ? exp.amount / exp.forWhom.length : 0;
 
                 return `
@@ -1763,8 +1842,8 @@
                         <td class="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">${formatDateRu(exp.date)}</td>
                         <td class="py-3 px-4 font-medium text-slate-900">${escapeHtml(exp.desc)}</td>
                         <td class="py-3 px-3 text-right font-bold tabular-nums whitespace-nowrap">${formatMoney(exp.amount, cur)}</td>
-                        <td class="py-3 px-4"><span class="inline-flex px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">${escapeHtml(exp.payer)}</span></td>
-                        <td class="py-3 px-4">${custom ? `<span class="text-xs">${custom}</span>` : forHtml}</td>
+                        <td class="py-3 px-4"><span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">${avatarMarkup(participantByName(exp.payer), 'w-4 h-4')}${escapeHtml(exp.payer)}</span></td>
+                        <td class="py-3 px-4">${custom ? `<span class="inline-flex flex-wrap gap-x-2 gap-y-1 text-xs">${custom}</span>` : forHtml}</td>
                         <td class="py-3 px-3 text-right text-slate-500 tabular-nums whitespace-nowrap">${custom ? 'свои суммы' : formatMoney(share, cur)}</td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
                             ${exp.hasReceipt ? `<button onclick="showReceipt('${exp.id}')" class="p-1.5 rounded-lg text-indigo-600" title="Чек"><i data-lucide="paperclip" class="w-4 h-4"></i></button>` : ''}
@@ -1831,7 +1910,7 @@
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 flex flex-col gap-3">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                             <div class="flex items-center gap-2.5">
-                                <div class="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-sm">${escapeHtml(p.name.charAt(0).toUpperCase())}</div>
+                                ${avatarMarkup(p, 'w-9 h-9')}
                                 <div>
                                     <div class="font-bold text-slate-900">${escapeHtml(p.name)}</div>
                                     <div class="text-xs text-slate-400">Участвует в ${count} тратах</div>
@@ -2350,7 +2429,10 @@
             setTimeout(() => { el.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => el.remove(), 300); }, 2800);
         }
 
-        window.addEventListener('online', () => updateSyncBadge('synced', 'Firestore онлайн'));
+        window.addEventListener('online', () => {
+            updateSyncBadge('synced', 'Firestore онлайн');
+            if (syncCurrentParticipantAvatar() && currentView === 'trip') renderTripView();
+        });
         window.addEventListener('offline', () => updateSyncBadge('error', 'Нет сети'));
 
         document.querySelectorAll('.tab-btn').forEach(btn => {

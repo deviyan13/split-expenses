@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Делим Траты — Поездки и расчёт расходов</title>
+    <title>Делим Траты — Встречи и расчёт расходов</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter -->
@@ -70,7 +70,7 @@
             body input[type="date"] { -webkit-appearance: none; appearance: none; width: 100%; background: #fff; }
             main { padding: 16px 12px; }
 
-            /* вкладки поездки закреплены снизу */
+            /* вкладки встречи закреплены снизу */
             #tripSubBar { padding: 0; border: 0; overflow: visible; }
             #tripNav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; width: auto; border-radius: 0;
                 background: #fff; border-top: 1px solid #e2e8f0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
@@ -124,10 +124,10 @@
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 sm:py-4 gap-3">
-                <!-- Логотип и название текущей поездки -->
+                <!-- Логотип и название текущей встречи -->
                 <div class="flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
-                        <button id="brandHomeBtn" onclick="goToLobby()" class="w-10 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-sm shadow-indigo-200 shrink-0 transition-colors" title="К списку поездок">
+                        <button id="brandHomeBtn" onclick="goToLobby()" class="w-10 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-sm shadow-indigo-200 shrink-0 transition-colors" title="К списку встреч">
                             <i data-lucide="wallet" class="w-5 h-5"></i>
                         </button>
                         <div class="min-w-0">
@@ -138,14 +138,14 @@
                                     <span>Ожидание входа</span>
                                 </span>
                             </div>
-                            <p id="headerSubtitle" class="text-xs text-slate-500 font-medium truncate">Выбор поездки или события</p>
+                            <p id="headerSubtitle" class="text-xs text-slate-500 font-medium truncate">Выбор встречи или события</p>
                         </div>
                     </div>
 
                     <button id="inviteBtn" onclick="inviteToTrip()" class="hidden ml-auto p-2 rounded-lg text-indigo-700 border border-indigo-200 shrink-0" title="Пригласить по ссылке"><i data-lucide="user-plus" class="w-5 h-5"></i></button>
                     <!-- Кнопки на мобильных -->
                     <div class="flex items-center gap-1.5 sm:hidden shrink-0">
-                        <button id="mobileLobbyBtn" onclick="goToLobby()" class="hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200" title="Сменить поездку / Лобби">
+                        <button id="mobileLobbyBtn" onclick="goToLobby()" class="hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200" title="Сменить встречу / Лобби">
                             <i data-lucide="arrow-left" class="w-5 h-5"></i>
                         </button>
                         <button id="mobileUtilsBtn" onclick="openModal('utilsModal')" class="hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200" title="Данные и синхронизация">
@@ -185,14 +185,14 @@
                 </div>
             </div>
 
-            <!-- Панель навигации внутри поездки -->
+            <!-- Панель навигации внутри встречи -->
             <div id="tripSubBar" class="hidden pb-3 pt-1 border-t border-slate-100 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
                 <button id="desktopLobbyBtn" onclick="goToLobby()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors whitespace-nowrap shrink-0">
                     <i data-lucide="arrow-left" class="w-4 h-4"></i>
-                    <span>Сменить поездку / Лобби</span>
+                    <span>Сменить встречу / Лобби</span>
                 </button>
 
-                <nav id="tripNav" class="bg-slate-100 p-1 rounded-xl flex w-full sm:w-auto shrink-0" aria-label="Вкладки поездки">
+                <nav id="tripNav" class="bg-slate-100 p-1 rounded-xl flex w-full sm:w-auto shrink-0" aria-label="Вкладки встречи">
                     <button data-tab="summary" class="tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap">
                         <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
                         <span>Итоги<span class="hidden sm:inline"> и переводы</span></span>
@@ -243,7 +243,7 @@
                 <div class="space-y-1.5">
                     <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Вход в «Делим Траты»</h2>
                     <p class="text-sm text-slate-500">
-                        Авторизуйтесь через Google, чтобы просматривать поездки, вносить расходы, отмечать переводы и синхронизировать данные в реальном времени.
+                        Авторизуйтесь через Google, чтобы просматривать встречи, вносить расходы, отмечать переводы и синхронизировать данные в реальном времени.
                     </p>
                 </div>
 
@@ -254,11 +254,11 @@
             </div>
         </section>
 
-        <!-- ==================== ЭКРАН ЛОББИ: ВЫБОР ПОЕЗДКИ ==================== -->
+        <!-- ==================== ЭКРАН ЛОББИ: ВЫБОР ВСТРЕЧИ ==================== -->
         <section id="lobby-view" class="hidden fade-view space-y-6">
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Выбор поездки</h2>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Выбор встречи</h2>
                     <p class="text-sm text-slate-500 mt-1">
                         Откройте существующее событие или создайте новое.
                     </p>
@@ -270,16 +270,16 @@
                     </button>
                     <button onclick="openCreateTripModal()" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm shadow-indigo-200 transition-colors">
                         <i data-lucide="plus" class="w-4 h-4"></i>
-                        <span>Новая поездка</span>
+                        <span>Новая встреча</span>
                     </button>
                 </div>
             </div>
 
-            <!-- Карточки поездок -->
+            <!-- Карточки встреч -->
             <div id="tripsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         </section>
 
-        <!-- ==================== ЭКРАН ПОЕЗДКИ ==================== -->
+        <!-- ==================== ЭКРАН ВСТРЕЧИ ==================== -->
         <section id="trip-view" class="hidden space-y-6">
 
             <!-- ВКЛАДКА 1: ИТОГИ И ПЕРЕВОДЫ -->
@@ -515,7 +515,7 @@
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
                     <h2 class="text-base sm:text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
                         <i data-lucide="user-plus" class="w-5 h-5 text-indigo-600"></i>
-                        Добавить участника в поездку
+                        Добавить участника во встречу
                     </h2>
                     <form onsubmit="handleAddParticipant(event)" class="flex flex-col sm:flex-row gap-3">
                         <input type="text" id="newParticipantName" required placeholder="Имя участника (например: Максим)" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm">
@@ -542,18 +542,18 @@
 
     <!-- ==================== МОДАЛЬНЫЕ ОКНА ==================== -->
 
-    <!-- Модалка: Создание новой поездки -->
+    <!-- Модалка: Создание новой встречи -->
     <div id="createTripModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
         <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-100">
             <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-bold text-slate-900">Новая поездка / событие</h3>
+                <h3 class="text-lg font-bold text-slate-900">Новая встреча / событие</h3>
                 <button onclick="closeModal('createTripModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
             <form onsubmit="handleCreateTrip(event)" class="space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Название поездки</label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Название встречи</label>
                     <input type="text" id="newTripName" required placeholder="Например: Выходные в Бресте 2026" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -673,7 +673,7 @@
                         <i data-lucide="download" class="w-5 h-5"></i>
                     </div>
                     <div>
-                        <div class="font-semibold text-sm text-slate-900">Экспорт текущей поездки (JSON)</div>
+                        <div class="font-semibold text-sm text-slate-900">Экспорт текущей встречи (JSON)</div>
                         <div class="text-xs text-slate-500">Скачать резервную копию трат и оплат</div>
                     </div>
                 </button>
@@ -683,42 +683,24 @@
                         <i data-lucide="upload" class="w-5 h-5"></i>
                     </div>
                     <div>
-                        <div class="font-semibold text-sm text-slate-900">Импорт поездки (JSON)</div>
-                        <div class="text-xs text-slate-500">Загрузить поездку из файла</div>
+                        <div class="font-semibold text-sm text-slate-900">Импорт встречи (JSON)</div>
+                        <div class="text-xs text-slate-500">Загрузить встречу из файла</div>
                     </div>
                     <input type="file" accept=".json" onchange="importTripJSON(event)" class="hidden">
                 </label>
 
-                <button id="seedFirestoreBtn" onclick="seedFirestoreDemo()" class="w-full flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/40 text-left transition-colors">
-                    <div class="w-10 h-10 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                        <i data-lucide="cloud-upload" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <div class="font-semibold text-sm text-slate-900">Загрузить демо-поездку в Firestore</div>
-                        <div class="text-xs text-slate-500">Создать/обновить «НГ МЕНСК 2026 / ГРОДНА 2026» в облаке</div>
-                    </div>
-                </button>
 
                 <div class="border-t border-slate-100 my-2 pt-2">
-                    <button onclick="resetCurrentTripToDemo()" class="w-full flex items-center gap-3 p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 hover:bg-rose-50 text-left transition-colors">
-                        <div class="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                            <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                            <div class="font-semibold text-sm text-rose-700">Сбросить к демо-данным</div>
-                            <div class="text-xs text-rose-500">Вернуть 20 трат (597,41 BYN) для текущей поездки</div>
-                        </div>
-                    </button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Модалка: Подтверждение удаления поездки -->
+    <!-- Модалка: Подтверждение удаления встречи -->
     <div id="deleteTripModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-xl border border-slate-100">
-            <h3 class="text-lg font-bold text-slate-900 mb-2">Удалить поездку?</h3>
-            <p id="deleteTripDesc" class="text-sm text-slate-500 mb-5">Это действие удалит поездку и все её расходы.</p>
+            <h3 class="text-lg font-bold text-slate-900 mb-2">Удалить встречу?</h3>
+            <p id="deleteTripDesc" class="text-sm text-slate-500 mb-5">Это действие удалит встречу и все её расходы.</p>
             <div class="flex gap-2">
                 <button onclick="closeModal('deleteTripModal')" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-sm hover:bg-slate-50">Отмена</button>
                 <button id="confirmDeleteTripBtn" class="flex-1 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm">Удалить</button>
@@ -728,7 +710,7 @@
 
     <div id="whoModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 max-h-full overflow-y-auto">
-            <h3 class="text-lg font-bold">Кто вы в этой поездке?</h3>
+            <h3 class="text-lg font-bold">Кто вы в этой встрече?</h3>
             <p class="text-sm text-slate-500">Выберите один раз. Свои реквизиты сможете менять только вы и администратор.</p>
             <div id="whoList" class="space-y-2"></div>
             <form onsubmit="joinAsNew(event)" class="flex gap-2">
@@ -777,7 +759,6 @@
         };
 
         const ADMIN_EMAIL = 'dem13725@gmail.com';
-        const DEMO_TRIP_ID = 'ng-mensk-grodna-2026';
         const TRIPS_COLLECTION = 'trips';
 
         const app = initializeApp(firebaseConfig);
@@ -797,52 +778,6 @@
         let pendingDeleteTripId = null;
 
         // ==================== ДЕМО-ДАННЫЕ ====================
-        function createDemoTrip() {
-            const participants = [
-                { id: 'p_denis', name: 'Денис', bankAccounts: [] },
-                { id: 'p_zhenya', name: 'Женя', bankAccounts: [] },
-                { id: 'p_dasha', name: 'Даша', bankAccounts: [] },
-                { id: 'p_angelina', name: 'Ангелина', bankAccounts: [] },
-                { id: 'p_alina', name: 'Алина', bankAccounts: [] },
-            ];
-            const all = participants.map(p => p.name);
-            const rawExpenses = [
-                { date: '2026-01-01', desc: 'квартира', amount: 132.00, payer: 'Денис', forWhom: [...all] },
-                { date: '2026-01-01', desc: 'старый замок', amount: 50.00, payer: 'Даша', forWhom: [...all] },
-                { date: '2026-01-01', desc: 'Такси суммарно', amount: 28.10, payer: 'Даша', forWhom: [...all] },
-                { date: '2026-01-01', desc: 'Бар', amount: 40.00, payer: 'Женя', forWhom: ['Женя', 'Даша', 'Алина'] },
-                { date: '2026-01-01', desc: 'Магазин евроопт на трезвую', amount: 15.71, payer: 'Ангелина', forWhom: [...all] },
-                { date: '2026-01-01', desc: 'Магазин еврик без дениса', amount: 20.30, payer: 'Ангелина', forWhom: ['Ангелина', 'Даша', 'Алина', 'Женя'] },
-                { date: '2026-01-02', desc: 'Маршрутка Даша', amount: 11.20, payer: 'Даша', forWhom: [...all] },
-                { date: '2026-01-02', desc: 'Маршрутка денис', amount: 11.20, payer: 'Денис', forWhom: [...all] },
-                { date: '2026-01-02', desc: 'Старый замок', amount: 50.00, payer: 'Даша', forWhom: [...all] },
-                { date: '2026-01-02', desc: 'Свечи', amount: 10.00, payer: 'Денис', forWhom: [...all] },
-                { date: '2026-01-02', desc: 'пиццы', amount: 95.00, payer: 'Алина', forWhom: [...all] },
-                { date: '2026-01-02', desc: 'сазерленд (пили ангелина и даша)', amount: 42.00, payer: 'Алина', forWhom: ['Даша', 'Ангелина'] },
-                { date: '2026-01-02', desc: 'киви-бузина', amount: 11.00, payer: 'Алина', forWhom: ['Денис'] },
-                { date: '2026-01-02', desc: 'месть королевы', amount: 44.00, payer: 'Алина', forWhom: ['Алина', 'Женя'] },
-                { date: '2026-01-03', desc: 'камера хранения', amount: 3.00, payer: 'Даша', forWhom: [...all] },
-                { date: '2026-01-03', desc: 'американо', amount: 11.00, payer: 'Женя', forWhom: ['Денис', 'Алина'] },
-                { date: '2026-01-03', desc: 'флэт', amount: 6.50, payer: 'Женя', forWhom: ['Ангелина'] },
-                { date: '2026-01-03', desc: 'Такси вокзал', amount: 5.70, payer: 'Женя', forWhom: [...all] },
-                { date: '2026-01-03', desc: 'в поезде', amount: 6.20, payer: 'Денис', forWhom: [...all] },
-                { date: '2026-01-03', desc: 'билетики бумажные', amount: 4.50, payer: 'Даша', forWhom: [...all] }
-            ];
-
-            return {
-                id: DEMO_TRIP_ID,
-                name: 'НГ МЕНСК 2026 / ГРОДНА 2026',
-                currency: 'BYN',
-                startDate: '2026-01-01',
-                endDate: '2026-01-03',
-                participants,
-                expenses: rawExpenses.map((e, idx) => ({ id: 'exp_' + (idx + 1), ...e })),
-                settlements: [],
-                revision: 1,
-                updatedAtMs: Date.now()
-            };
-        }
-
         // ==================== GOOGLE AUTH ====================
         window.signInWithGoogle = async function() {
             try {
@@ -1001,7 +936,7 @@
         const canEdit = p => Boolean(p) && (isAdmin() || p.uid === currentUser?.uid);
 
         const isOwner = (t = currentTrip) => isAdmin() || (Boolean(t?.createdBy) && [currentUser?.uid, currentUser?.email].includes(t.createdBy));
-        // Оплату отмечают отправитель или получатель; если оба ещё не заходили, то создатель поездки
+        // Оплату отмечают отправитель или получатель; если оба ещё не заходили, то создатель встречи
         function canPay(from, to, t = currentTrip) {
             const sides = t.participants.filter(p => p.name === from || p.name === to);
             return sides.some(p => p.uid === currentUser.uid) || (isOwner(t) && !sides.some(p => p.uid));
@@ -1091,7 +1026,7 @@
                     .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
                 updateSyncBadge('synced', 'Firestore онлайн');
             } catch (err) {
-                handleFirestoreError(err, 'Чтение списка поездок');
+                handleFirestoreError(err, 'Чтение списка встреч');
             }
             renderLobby();
         }
@@ -1102,7 +1037,7 @@
         const byId = (a, b) => a.id.localeCompare(b.id, 'en', { numeric: true });
         const tripInfo = t => ({ id: t.id, name: t.name, currency: t.currency, startDate: t.startDate, endDate: t.endDate, createdBy: t.createdBy });
 
-        // Раскладывает поездку на документы: путь -> данные
+        // Раскладывает встречу на документы: путь -> данные
         function toDocs(t) {
             const pid = name => t.participants.find(p => p.name === name)?.id || '';
             const map = new Map();
@@ -1126,7 +1061,7 @@
             return trip;
         }
 
-        // Новая поездка, копия, импорт, демо и перенос из старого формата
+        // Новая встреча, копия, импорт и перенос из старого формата
         async function persistTrip(trip, keepCreator = false) {
             if (!keepCreator) trip.expenses.forEach(x => { x.hasReceipt = false; }); // фото не копируются
             if (!keepCreator) trip.createdBy = currentUser.email || currentUser.uid;
@@ -1140,7 +1075,7 @@
                 await batch.commit();
                 return true;
             } catch (err) {
-                handleFirestoreError(err, 'Сохранение поездки');
+                handleFirestoreError(err, 'Сохранение встречи');
                 return false;
             }
         }
@@ -1178,7 +1113,7 @@
                 batch.delete(doc(db, TRIPS_COLLECTION, tripId));
                 await batch.commit();
             } catch (err) {
-                handleFirestoreError(err, 'Удаление поездки');
+                handleFirestoreError(err, 'Удаление встречи');
             }
         }
 
@@ -1193,7 +1128,7 @@
 
         function subscribeToTrip(tripId) {
             stopFirestoreSubscriptions();
-            const fail = err => handleFirestoreError(err, 'Синхронизация поездки');
+            const fail = err => handleFirestoreError(err, 'Синхронизация встречи');
             const apply = patch => {
                 if (currentTripId !== tripId || !currentTrip) return;
                 currentTrip = { ...currentTrip, ...patch };
@@ -1206,7 +1141,7 @@
             unsubscribeTrip = () => stops.forEach(stop => stop());
         }
 
-        // ==================== КТО ВЫ В ЭТОЙ ПОЕЗДКЕ ====================
+        // ==================== КТО ВЫ В ЭТОЙ ВСТРЕЧЕ ====================
         function askWhoAmI() {
             if (myParticipant()) return;
             const free = currentTrip.participants.filter(p => !p.uid);
@@ -1288,7 +1223,7 @@
             document.getElementById('inviteBtn').classList.add('hidden');
 
             document.getElementById('headerTitle').textContent = 'Делим Траты';
-            document.getElementById('headerSubtitle').textContent = 'Выбор поездки или события';
+            document.getElementById('headerSubtitle').textContent = 'Выбор встречи или события';
             document.getElementById('footerTripLinkHint').textContent = '';
 
             await loadAllTripsForLobby();
@@ -1306,20 +1241,20 @@
                 if (snap.exists()) trip = await loadTrip(snap.id, snap.data());
                 if (trip?.legacy) {
                     if (!isOwner(trip)) {
-                        showToast('Поездку должен один раз открыть её создатель, чтобы обновить формат', 'info');
+                        showToast('Встречу должен один раз открыть её создатель, чтобы обновить формат', 'info');
                         return goToLobby();
                     }
                     trip.participants.forEach(p => { p.bankAccounts = p.bankAccounts.filter(a => a.bankName || a.accountNumber || a.phone || a.note); });
                     if (!await persistTrip(trip, true)) return goToLobby();
                     trip = await loadTrip(trip.id, tripInfo(trip));
-                    showToast('Поездка переведена на новый формат');
+                    showToast('Встреча переведена на новый формат');
                 }
             } catch (err) {
-                handleFirestoreError(err, 'Открытие поездки');
+                handleFirestoreError(err, 'Открытие встречи');
             }
 
             if (!trip) {
-                showToast('Поездка не найдена', 'error');
+                showToast('Встреча не найдена', 'error');
                 await goToLobby();
                 return;
             }
@@ -1357,7 +1292,7 @@
 
         window.refreshLobby = async function() {
             await loadAllTripsForLobby();
-            showToast('Список поездок обновлён', 'info');
+            showToast('Список встреч обновлён', 'info');
         };
 
         window.switchTab = function(tabName) {
@@ -1376,7 +1311,7 @@
             lucide.createIcons();
         };
 
-        // ==================== СОЗДАНИЕ / ДУБЛИРОВАНИЕ / УДАЛЕНИЕ ПОЕЗДОК ====================
+        // ==================== СОЗДАНИЕ / ДУБЛИРОВАНИЕ / УДАЛЕНИЕ ВСТРЕЧ ====================
         window.openCreateTripModal = function() {
             document.getElementById('newTripName').value = '';
             document.getElementById('newTripCurrency').value = 'BYN';
@@ -1413,7 +1348,7 @@
 
             closeModal('createTripModal');
             await persistTrip(newTrip);
-            showToast('Поездка создана');
+            showToast('Встреча создана');
             await openTrip(id);
         };
 
@@ -1430,12 +1365,12 @@
             };
             await persistTrip(copy);
             await loadAllTripsForLobby();
-            showToast('Поездка дублирована');
+            showToast('Встреча дублирована');
         };
 
         window.askDeleteTrip = function(tripId, name) {
             pendingDeleteTripId = tripId;
-            document.getElementById('deleteTripDesc').textContent = `Вы уверены, что хотите удалить поездку «${name}»?`;
+            document.getElementById('deleteTripDesc').textContent = `Вы уверены, что хотите удалить встречу «${name}»?`;
             openModal('deleteTripModal');
         };
 
@@ -1446,7 +1381,7 @@
             closeModal('deleteTripModal');
             await deleteTripById(id);
             await loadAllTripsForLobby();
-            showToast('Поездка удалена', 'info');
+            showToast('Встреча удалена', 'info');
         });
 
         // ==================== РЕНДЕРИНГ ЛОББИ ====================
@@ -1455,10 +1390,9 @@
             if (!lobbyTrips.length) {
                 grid.innerHTML = `
                     <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-4">
-                        <p class="text-slate-500">Пока нет ваших поездок. Создайте свою или откройте ссылку-приглашение.</p>
+                        <p class="text-slate-500">Пока нет ваших встреч. Создайте свою или откройте ссылку-приглашение.</p>
                         <div class="flex flex-wrap items-center justify-center gap-2">
-                            <button onclick="openCreateTripModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Создать поездку</button>
-                            <button onclick="seedFirestoreDemo()" class="${isAdmin() ? '' : 'hidden'} px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Загрузить демо-поездку</button>
+                            <button onclick="openCreateTripModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Создать встречу</button>
                         </div>
                     </div>
                 `;
@@ -1566,7 +1500,7 @@
             };
         }
 
-        // ==================== РЕНДЕРИНГ ПОЕЗДКИ ====================
+        // ==================== РЕНДЕРИНГ ВСТРЕЧИ ====================
         function renderTripView() {
             if (!currentTrip) return;
             const cur = currentTrip.currency || 'BYN';
@@ -1931,7 +1865,7 @@
             }).join('');
         }
 
-        // ==================== ДЕЙСТВИЯ ВНУТРИ ПОЕЗДКИ ====================
+        // ==================== ДЕЙСТВИЯ ВНУТРИ ВСТРЕЧИ ====================
         window.handleExpenseSubmit = async function(e) {
             e.preventDefault();
             if (!currentTrip) return;
@@ -2301,7 +2235,8 @@
         // ==================== ЭКСПОРТ / ИМПОРТ / SEED / СБРОС ====================
         window.exportCurrentTripJSON = function() {
             if (!isAdmin()) return;
-            const target = currentTrip || createDemoTrip();
+            const target = currentTrip;
+            if (!target) return showToast('Сначала откройте встречу', 'info');
             const blob = new Blob([JSON.stringify(target, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -2323,7 +2258,7 @@
                     const trip = normalizeTrip(id, { ...parsed, id, revision: 0 });
                     if (!await persistTrip(trip)) return;
                     closeModal('utilsModal');
-                    showToast('Поездка импортирована');
+                    showToast('Встреча импортирована');
                     await openTrip(id);
                 } catch (_) {
                     showToast('Ошибка чтения JSON', 'error');
@@ -2331,28 +2266,6 @@
             };
             reader.readAsText(file);
             e.target.value = '';
-        };
-
-        window.seedFirestoreDemo = async function() {
-            if (!isAdmin()) return;
-            const snap = await getDoc(doc(db, TRIPS_COLLECTION, DEMO_TRIP_ID));
-            if (snap.exists() && !confirm('Демо-поездка уже есть. Перезаписать вместе с реквизитами и привязками?')) return;
-            if (!await persistTrip(createDemoTrip())) return;
-            closeModal('utilsModal');
-            showToast('Демо-поездка загружена');
-            await openTrip(DEMO_TRIP_ID);
-        };
-
-        window.resetCurrentTripToDemo = async function() {
-            if (!isAdmin() || !currentTrip) return showToast('Сначала откройте поездку', 'info');
-            if (!confirm('Заменить траты этой поездки демо-данными и очистить переводы?')) return;
-            const demo = createDemoTrip();
-            const ok = await mutateTrip(t => {
-                demo.participants.forEach(p => { if (!t.participants.some(x => x.name === p.name)) t.participants.push(p); });
-                t.expenses = demo.expenses;
-                t.settlements = [];
-            });
-            if (ok) { closeModal('utilsModal'); showToast('Данные сброшены'); }
         };
 
         async function editBanks(participantId, change) {

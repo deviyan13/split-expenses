@@ -72,7 +72,7 @@
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <h1 id="headerTitle" class="text-lg sm:text-xl font-bold text-slate-900 leading-tight truncate">Делим Траты</h1>
-                                <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap shrink-0">
+                                <span id="syncStatusBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap shrink-0">
                                     <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
                                     <span>Ожидание входа</span>
                                 </span>
@@ -180,11 +180,6 @@
                     <i data-lucide="log-in" class="w-4 h-4"></i>
                     <span>Войти через Google</span>
                 </button>
-
-                <div class="text-xs text-slate-400 pt-2 border-t border-slate-100 space-y-1">
-                    <div>Проект: <code class="text-slate-600">split-expenses-913ff</code></div>
-                    <div>Доступ к базе регулируется правилами Firestore Rules (рекомендуется ограничить по email участников).</div>
-                </div>
             </div>
         </section>
 
@@ -194,7 +189,7 @@
                 <div>
                     <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Выбор поездки</h2>
                     <p class="text-sm text-slate-500 mt-1">
-                        Откройте существующее событие или создайте новое. Ссылка с <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-xs">?trip=id</code> открывает нужную поездку напрямую.
+                        Откройте существующее событие или создайте новое.
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -448,8 +443,8 @@
     <!-- Футер -->
     <footer class="py-5 text-center text-xs text-slate-400 border-t border-slate-200/60 bg-white mt-auto">
         <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>Делим Траты • Google Auth + Firestore + localStorage</span>
-            <span id="footerTripLinkHint" class="text-slate-400"></span>
+            <span id="devFooter" class="hidden">Делим Траты • Google Auth + Firestore</span>
+            <span id="footerTripLinkHint" class="hidden text-slate-400"></span>
         </div>
     </footer>
 
@@ -639,6 +634,19 @@
         </div>
     </div>
 
+    <div id="whoModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 max-h-full overflow-y-auto">
+            <h3 class="text-lg font-bold">Кто вы в этой поездке?</h3>
+            <p class="text-sm text-slate-500">Выберите один раз. Свои реквизиты сможете менять только вы и администратор.</p>
+            <div id="whoList" class="space-y-2"></div>
+            <form onsubmit="joinAsNew(event)" class="flex gap-2">
+                <input id="whoName" required placeholder="Меня нет в списке: имя" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                <button class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Войти</button>
+            </form>
+            <button type="button" onclick="closeModal('whoModal')" class="w-full text-sm text-slate-500">Пока только посмотреть</button>
+        </div>
+    </div>
+
     <!-- Toast уведомления -->
     <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
@@ -661,7 +669,8 @@
             setDoc,
             deleteDoc,
             onSnapshot,
-            serverTimestamp
+            serverTimestamp,
+            runTransaction
         } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
         // Конфиг проекта Firebase (measurementId опционален)
@@ -675,7 +684,7 @@
             measurementId: "G-BXH90Q9NVP"
         };
 
-        const LOCAL_TRIPS_KEY = 'delim_traty_trips_v3';
+        const ADMIN_EMAIL = 'dem13725@gmail.com';
         const DEMO_TRIP_ID = 'ng-mensk-grodna-2026';
         const TRIPS_COLLECTION = 'trips';
 
@@ -685,7 +694,6 @@
         const googleProvider = new GoogleAuthProvider();
 
         let currentUser = null;
-        let isOnline = navigator.onLine;
         let unsubscribeTrip = null;
 
         // Текущее состояние приложения
@@ -695,10 +703,6 @@
         let currentTrip = null;
         let lobbyTrips = [];
         let pendingDeleteTripId = null;
-
-        // Защита от эхо-петель onSnapshot при локальной записи
-        let localWriteCounter = 0;
-        let lastAppliedRevision = 0;
 
         // ==================== ДЕМО-ДАННЫЕ ====================
         function createDemoTrip() {
@@ -745,43 +749,6 @@
                 revision: 1,
                 updatedAtMs: Date.now()
             };
-        }
-
-        // ==================== LOCALSTORAGE ОФЛАЙН-КЭШ ====================
-        function readLocalTripsMap() {
-            try {
-                const raw = localStorage.getItem(LOCAL_TRIPS_KEY);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object') return parsed;
-                }
-            } catch (e) {
-                console.warn('Ошибка чтения localStorage:', e);
-            }
-            const demo = createDemoTrip();
-            const map = { [demo.id]: demo };
-            writeLocalTripsMap(map);
-            return map;
-        }
-
-        function writeLocalTripsMap(map) {
-            try {
-                localStorage.setItem(LOCAL_TRIPS_KEY, JSON.stringify(map));
-            } catch (e) {
-                console.warn('Ошибка записи localStorage:', e);
-            }
-        }
-
-        function upsertLocalTrip(trip) {
-            const map = readLocalTripsMap();
-            map[trip.id] = trip;
-            writeLocalTripsMap(map);
-        }
-
-        function removeLocalTrip(tripId) {
-            const map = readLocalTripsMap();
-            delete map[tripId];
-            writeLocalTripsMap(map);
         }
 
         // ==================== GOOGLE AUTH ====================
@@ -842,11 +809,58 @@
                 fallback.textContent = (email.charAt(0) || 'G').toUpperCase();
                 if (user.photoURL) {
                     img.src = user.photoURL;
+                    img.classList.remove('hidden');
+                    fallback.classList.add('hidden');
+                } else {
+                    img.classList.add('hidden');
+                    fallback.classList.remove('hidden');
+                }
+            } else {
+                ['lobby-view', 'trip-view', 'tripSubBar', 'mobileLobbyBtn'].forEach(id => document.getElementById(id).classList.add('hidden'));
+                ['whoModal', 'utilsModal'].forEach(closeModal);
+            }
+            // Всё про данные и разработку видит только админ
+            const admin = isAdmin();
+            ['desktopUtilsBtn', 'mobileUtilsBtn', 'syncStatusBadge', 'devFooter', 'footerTripLinkHint'].forEach(id => {
+                document.getElementById(id).classList.toggle('hidden', !admin);
+            });
+            document.getElementById('desktopUtilsBtn').classList.toggle('inline-flex', admin);
+        }
+
+        function isAdmin() {
+            return currentUser?.emailVerified === true && currentUser.email?.toLowerCase() === ADMIN_EMAIL;
+        }
+        const myParticipant = (trip = currentTrip) => trip?.participants.find(p => p.uid === currentUser?.uid);
+        const canEdit = p => Boolean(p) && (isAdmin() || p.uid === currentUser?.uid);
+
+        function updateSyncBadge(state, text) {
+            const color = { synced: 'bg-emerald-500', syncing: 'bg-amber-500', error: 'bg-rose-500' }[state] || 'bg-slate-400';
+            document.getElementById('syncStatusBadge').innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${color}"></span><span>${escapeHtml(text)}</span>`;
+        }
+        function showErrorBanner(msg) {
+            document.getElementById('errorBannerText').textContent = msg;
+            document.getElementById('errorBanner').classList.remove('hidden');
+        }
+        window.dismissErrorBanner = () => document.getElementById('errorBanner').classList.add('hidden');
+        function handleFirestoreError(err, context) {
+            console.error(context, err);
+            updateSyncBadge('error', 'Ошибка');
+            showErrorBanner(isAdmin() ? `${context}: ${err?.message || err}` : 'Не удалось выполнить действие. Проверьте интернет и попробуйте ещё раз.');
+        }
+        window.openModal = function(id) {
+            if (id === 'utilsModal' && !isAdmin()) return;
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        };
+
         function migrateParticipant(p, idx = 0) {
             const base = {
                 id: p?.id || ('p_' + Date.now() + '_' + idx),
                 name: p?.name || 'Участник',
-                bankAccounts: []
+                bankAccounts: [],
+                uid: p?.uid || '',
+                email: p?.email || ''
             };
 
             if (Array.isArray(p?.bankAccounts)) {
@@ -891,117 +905,125 @@
 
         async function loadAllTripsForLobby() {
             if (!currentUser) return;
-            const localMap = readLocalTripsMap();
-            const merged = new Map(Object.entries(localMap));
-
-            if (isOnline) {
-                try {
-                    updateSyncBadge('syncing', 'Загрузка...');
-                    const snap = await getDocs(collection(db, TRIPS_COLLECTION));
-                    snap.forEach(docSnap => {
-                        const data = normalizeTrip(docSnap.id, docSnap.data());
-                        merged.set(docSnap.id, data);
-                        upsertLocalTrip(data);
-                    });
-                    updateSyncBadge('synced', 'Firestore онлайн');
-                } catch (err) {
-                    handleFirestoreError(err, 'Чтение списка поездок');
-                }
-            } else {
-                updateSyncBadge('offline', 'Офлайн-кэш');
+            try {
+                updateSyncBadge('syncing', 'Загрузка...');
+                const snap = await getDocs(collection(db, TRIPS_COLLECTION));
+                lobbyTrips = snap.docs.map(d => normalizeTrip(d.id, d.data()))
+                    .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+                updateSyncBadge('synced', 'Firestore онлайн');
+            } catch (err) {
+                handleFirestoreError(err, 'Чтение списка поездок');
             }
-
-            lobbyTrips = Array.from(merged.values()).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
             renderLobby();
         }
 
-        async function persistTrip(trip, { isNew = false } = {}) {
-            if (!currentUser) {
-                showErrorBanner('Сначала войдите через Google для сохранения в Firestore.');
-                return;
+        function tripPayload(trip) {
+            return { ...trip, revision: trip.revision + 1, updatedAtMs: Date.now(),
+                updatedBy: currentUser.email || currentUser.uid, updatedAt: serverTimestamp() };
+        }
+
+        // Создание или полная перезапись поездки (новая, копия, импорт, демо)
+        async function persistTrip(trip) {
+            try {
+                await setDoc(doc(db, TRIPS_COLLECTION, trip.id), tripPayload(trip));
+                return true;
+            } catch (err) {
+                handleFirestoreError(err, 'Сохранение поездки');
+                return false;
             }
-            localWriteCounter += 1;
-            const writeSeq = localWriteCounter;
-            trip.revision = (Number(trip.revision) || 0) + 1;
-            trip.updatedAtMs = Date.now();
-            lastAppliedRevision = trip.revision;
+        }
 
-            upsertLocalTrip(trip);
-
-            if (isOnline) {
-                try {
-                    updateSyncBadge('syncing', 'Сохранение...');
-                    const ref = doc(db, TRIPS_COLLECTION, trip.id);
-                    const payload = {
-                        id: trip.id,
-                        name: trip.name,
-                        currency: trip.currency,
-                        startDate: trip.startDate || '',
-                        endDate: trip.endDate || '',
-                        participants: trip.participants,
-                        expenses: trip.expenses,
-                        settlements: trip.settlements,
-                        revision: trip.revision,
-                        updatedAtMs: trip.updatedAtMs,
-                        updatedBy: currentUser.email || currentUser.uid,
-                        updatedAt: serverTimestamp()
-                    };
-                    if (isNew) {
-                        payload.createdBy = currentUser.email || currentUser.uid;
-                        payload.createdAt = serverTimestamp();
-                    }
-                    await setDoc(ref, payload, { merge: true });
-                    if (writeSeq === localWriteCounter) {
-                        updateSyncBadge('synced', 'Firestore онлайн');
-                    }
-                } catch (err) {
-                    handleFirestoreError(err, 'Сохранение поездки');
-                }
-            } else {
-                updateSyncBadge('offline', 'Офлайн-кэш');
+        // Изменение поверх свежих данных из базы, чтобы участники не затирали правки друг друга
+        async function mutateTrip(change) {
+            const ref = doc(db, TRIPS_COLLECTION, currentTripId);
+            try {
+                const result = await runTransaction(db, async tx => {
+                    const snap = await tx.get(ref);
+                    if (!snap.exists()) return null;
+                    const trip = normalizeTrip(snap.id, snap.data());
+                    if (change(trip) === false) return null;
+                    tx.set(ref, tripPayload(trip), { merge: true });
+                    return trip;
+                });
+                if (!result) return false;
+                if (currentTripId === result.id) { currentTrip = result; safeRender(); }
+                return true;
+            } catch (err) {
+                handleFirestoreError(err, 'Сохранение поездки');
+                return false;
             }
         }
 
         async function deleteTripById(tripId) {
-            if (!currentUser) return;
-            removeLocalTrip(tripId);
-            if (isOnline) {
-                try {
-                    updateSyncBadge('syncing', 'Удаление...');
-                    await deleteDoc(doc(db, TRIPS_COLLECTION, tripId));
-                    updateSyncBadge('synced', 'Firestore онлайн');
-                } catch (err) {
-                    handleFirestoreError(err, 'Удаление поездки');
-                }
+            try {
+                await deleteDoc(doc(db, TRIPS_COLLECTION, tripId));
+            } catch (err) {
+                handleFirestoreError(err, 'Удаление поездки');
             }
         }
 
+        // Не перерисовываем карточки, пока человек печатает в них
+        let renderPending = false;
+        function safeRender() {
+            const el = document.activeElement;
+            renderPending = el?.tagName === 'INPUT' && document.getElementById('participantsCardsGrid').contains(el);
+            if (!renderPending) renderTripView();
+        }
+        document.addEventListener('focusout', () => setTimeout(() => { if (renderPending && currentTrip) safeRender(); }, 200));
+
         function subscribeToTrip(tripId) {
             stopFirestoreSubscriptions();
-            if (!currentUser || !isOnline) return;
-
-            const ref = doc(db, TRIPS_COLLECTION, tripId);
-            unsubscribeTrip = onSnapshot(ref, (snap) => {
-                if (!currentUser || !snap.exists()) return;
-                const remote = normalizeTrip(snap.id, snap.data());
-
-                // Защита от эхо-петель
-                if (remote.revision <= lastAppliedRevision) return;
-                const isEditingExpenseForm = document.activeElement &&
-                    document.getElementById('expenseForm')?.contains(document.activeElement);
-                if (isEditingExpenseForm) return;
-
-                lastAppliedRevision = remote.revision;
-                currentTrip = remote;
-                upsertLocalTrip(remote);
-                updateSyncBadge('synced', 'Firestore онлайн');
-                if (currentView === 'trip' && currentTripId === tripId) {
-                    renderTripView();
-                }
-            }, (err) => {
-                handleFirestoreError(err, 'Синхронизация поездки');
-            });
+            unsubscribeTrip = onSnapshot(doc(db, TRIPS_COLLECTION, tripId), snap => {
+                if (!snap.exists() || currentTripId !== tripId) return;
+                currentTrip = normalizeTrip(snap.id, snap.data());
+                safeRender();
+            }, err => handleFirestoreError(err, 'Синхронизация поездки'));
         }
+
+        // ==================== КТО ВЫ В ЭТОЙ ПОЕЗДКЕ ====================
+        function askWhoAmI() {
+            if (myParticipant()) return;
+            const free = currentTrip.participants.filter(p => !p.uid);
+            document.getElementById('whoList').innerHTML = free.map(p =>
+                `<button type="button" onclick="claimParticipant('${p.id}')" class="w-full text-left px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-indigo-50 font-semibold text-sm">${escapeHtml(p.name)}</button>`
+            ).join('');
+            document.getElementById('whoName').value = '';
+            openModal('whoModal');
+        }
+
+        window.claimParticipant = async function(id) {
+            const ok = await mutateTrip(t => {
+                const p = t.participants.find(x => x.id === id);
+                if (!p || p.uid || myParticipant(t)) return false;
+                p.uid = currentUser.uid;
+                p.email = currentUser.email || '';
+            });
+            closeModal('whoModal');
+            showToast(ok ? 'Готово, теперь можно заполнить свои реквизиты' : 'Не удалось выбрать участника', ok ? 'success' : 'error');
+            if (ok) switchTab('participants');
+        };
+
+        window.joinAsNew = async function(e) {
+            e.preventDefault();
+            const name = document.getElementById('whoName').value.trim();
+            if (!name) return;
+            const ok = await mutateTrip(t => {
+                if (myParticipant(t) || t.participants.some(p => p.name.toLowerCase() === name.toLowerCase())) return false;
+                t.participants.push({ id: 'p_' + Date.now(), name, bankAccounts: [], uid: currentUser.uid, email: currentUser.email || '' });
+            });
+            if (!ok) return showToast('Такое имя уже есть: выберите его из списка или введите другое', 'error');
+            closeModal('whoModal');
+            switchTab('participants');
+        };
+
+        window.unlinkParticipant = async function(id) {
+            if (!isAdmin()) return;
+            await mutateTrip(t => {
+                const p = t.participants.find(x => x.id === id);
+                if (!p) return false;
+                p.uid = p.email = '';
+            });
+        };
 
         // ==================== НАВИГАЦИЯ И URL ?trip= ====================
         function setUrlTripParam(tripId) {
@@ -1027,6 +1049,7 @@
             currentView = 'lobby';
             currentTripId = null;
             currentTrip = null;
+            closeModal('whoModal');
             setUrlTripParam(null);
 
             document.getElementById('lobby-view').classList.remove('hidden');
@@ -1048,22 +1071,12 @@
             currentTripId = tripId;
             setUrlTripParam(tripId);
 
-            const localMap = readLocalTripsMap();
-            let trip = localMap[tripId] ? normalizeTrip(tripId, localMap[tripId]) : null;
-
-            if (isOnline) {
-                try {
-                    const snap = await getDoc(doc(db, TRIPS_COLLECTION, tripId));
-                    if (snap.exists()) {
-                        const remote = normalizeTrip(snap.id, snap.data());
-                        if (!trip || remote.revision >= trip.revision) {
-                            trip = remote;
-                            upsertLocalTrip(remote);
-                        }
-                    }
-                } catch (err) {
-                    handleFirestoreError(err, 'Открытие поездки');
-                }
+            let trip = null;
+            try {
+                const snap = await getDoc(doc(db, TRIPS_COLLECTION, tripId));
+                if (snap.exists()) trip = normalizeTrip(snap.id, snap.data());
+            } catch (err) {
+                handleFirestoreError(err, 'Открытие поездки');
             }
 
             if (!trip) {
@@ -1073,7 +1086,6 @@
             }
 
             currentTrip = trip;
-            lastAppliedRevision = trip.revision || 0;
             currentView = 'trip';
             activeTab = 'summary';
 
@@ -1091,6 +1103,7 @@
             switchTab('summary');
             renderTripView();
             subscribeToTrip(tripId);
+            askWhoAmI();
             lucide.createIcons();
         };
 
@@ -1156,7 +1169,7 @@
         };
 
         window.duplicateTrip = async function(tripId) {
-            const source = lobbyTrips.find(t => t.id === tripId) || readLocalTripsMap()[tripId];
+            const source = lobbyTrips.find(t => t.id === tripId);
             if (!source) return;
             const copyId = `${source.id}-copy-${Date.now().toString(36).slice(-4)}`;
             const copy = {
@@ -1196,7 +1209,7 @@
                         <p class="text-slate-500">Пока нет ни одной поездки.</p>
                         <div class="flex flex-wrap items-center justify-center gap-2">
                             <button onclick="openCreateTripModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Создать поездку</button>
-                            <button onclick="seedFirestoreDemo()" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Загрузить демо-поездку</button>
+                            <button onclick="seedFirestoreDemo()" class="${isAdmin() ? '' : 'hidden'} px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Загрузить демо-поездку</button>
                         </div>
                     </div>
                 `;
@@ -1563,20 +1576,22 @@
                 const count = (currentTrip.expenses || []).filter(e => e.payer === p.name || (e.forWhom || []).includes(p.name)).length;
                 const accounts = Array.isArray(p.bankAccounts) ? p.bankAccounts : [];
 
+                const mine = canEdit(p);
+                const ro = mine ? '' : 'readonly';
                 const banksHtml = accounts.length ? accounts.map(acc => `
                     <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
                         <div class="flex items-center gap-2">
                             <input type="text" value="${escapeHtml(acc.bankName || '')}" placeholder="Название банка (напр. Приорбанк, Альфа-Банк)"
-                                onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'bankName', this.value)"
+                                ${ro} onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'bankName', this.value)"
                                 class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs font-semibold">
-                            <button type="button" onclick="removeParticipantBank('${p.id}', '${acc.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 bg-white shrink-0" title="Удалить банк">
+                            ${mine ? `<button type="button" onclick="removeParticipantBank('${p.id}', '${acc.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 bg-white shrink-0" title="Удалить банк">
                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            </button>
+                            </button>` : ''}
                         </div>
 
                         <div class="flex items-center gap-2">
                             <input type="text" value="${escapeHtml(acc.accountNumber || '')}" placeholder="Номер счёта / карты"
-                                onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'accountNumber', this.value)"
+                                ${ro} onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'accountNumber', this.value)"
                                 class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs font-mono">
                             <button type="button" onclick="copyParticipantBankField('${p.id}', '${acc.id}', 'accountNumber')" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 bg-white shrink-0" title="Копировать номер счёта / карты">
                                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
@@ -1585,7 +1600,7 @@
 
                         <div class="flex items-center gap-2">
                             <input type="tel" value="${escapeHtml(acc.phone || '')}" placeholder="Номер телефона (ЕРИП / СБП)"
-                                onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'phone', this.value)"
+                                ${ro} onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'phone', this.value)"
                                 class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs font-mono">
                             <button type="button" onclick="copyParticipantBankField('${p.id}', '${acc.id}', 'phone')" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 bg-white shrink-0" title="Копировать номер телефона">
                                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
@@ -1593,12 +1608,12 @@
                         </div>
 
                         <input type="text" value="${escapeHtml(acc.note || '')}" placeholder="Комментарий (необязательно)"
-                            onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'note', this.value)"
+                            ${ro} onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'note', this.value)"
                             class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs text-slate-600">
                     </div>
                 `).join('') : `
                     <div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3 text-center">
-                        Реквизиты пока не добавлены. Нажмите «+ Добавить банк».
+                        Реквизиты пока не добавлены. 
                     </div>
                 `;
 
@@ -1612,13 +1627,16 @@
                                     <div class="text-xs text-slate-400">Участвует в ${count} тратах</div>
                                 </div>
                             </div>
-                            <button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить участника"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            ${!p.uid || mine ? `<button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить участника"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
                         </div>
+                        ${p.uid === currentUser.uid ? '<div class="text-xs font-semibold text-indigo-700">Это вы</div>' : ''}
+                        ${!p.uid && !myParticipant() ? `<button type="button" onclick="claimParticipant('${p.id}')" class="py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Это я</button>` : ''}
+                        ${p.uid && isAdmin() ? `<button type="button" onclick="unlinkParticipant('${p.id}')" class="text-left text-xs text-slate-500 underline">Отвязать ${escapeHtml(p.email)}</button>` : ''}
                         <div class="space-y-2.5">${banksHtml}</div>
-                        <button type="button" onclick="addParticipantBank('${p.id}')" class="mt-1 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold transition-colors">
+                        ${mine ? `<button type="button" onclick="addParticipantBank('${p.id}')" class="mt-1 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold transition-colors">
                             <i data-lucide="plus" class="w-4 h-4"></i>
                             Добавить банк
-                        </button>
+                        </button>` : ''}
                     </div>
                 `;
             }).join('');
@@ -1640,18 +1658,12 @@
                 return;
             }
 
-            if (editId) {
-                const idx = currentTrip.expenses.findIndex(x => x.id === editId);
-                if (idx !== -1) currentTrip.expenses[idx] = { id: editId, date, desc, amount, payer, forWhom };
-                showToast('Расход обновлён');
-            } else {
-                currentTrip.expenses.push({ id: 'exp_' + Date.now(), date, desc, amount, payer, forWhom });
-                showToast('Расход добавлен');
-            }
-
-            resetExpenseForm();
-            renderTripView();
-            await persistTrip(currentTrip);
+            const item = { id: editId || 'exp_' + Date.now(), date, desc, amount, payer, forWhom };
+            const ok = await mutateTrip(t => {
+                const idx = t.expenses.findIndex(x => x.id === item.id);
+                if (idx === -1) t.expenses.push(item); else t.expenses[idx] = item;
+            });
+            if (ok) { resetExpenseForm(); showToast(editId ? 'Расход обновлён' : 'Расход добавлен'); }
         };
 
         window.startEditExpense = function(id) {
@@ -1686,10 +1698,7 @@
         };
 
         window.deleteExpense = async function(id) {
-            currentTrip.expenses = currentTrip.expenses.filter(x => x.id !== id);
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast('Расход удалён', 'info');
+            if (await mutateTrip(t => { t.expenses = t.expenses.filter(x => x.id !== id); })) showToast('Расход удалён', 'info');
         };
 
         window.openPayModal = function(from, to, amount) {
@@ -1710,15 +1719,12 @@
             const note = document.getElementById('payNoteInput').value.trim();
             if (isNaN(amount) || amount <= 0) return;
 
-            currentTrip.settlements.push({
+            const item = {
                 id: 'stl_' + Date.now(),
                 from, to, amount, note,
                 timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-            });
-            closeModal('payTransferModal');
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast('Оплата отмечена');
+            };
+            if (await mutateTrip(t => { t.settlements.push(item); })) { closeModal('payTransferModal'); showToast('Оплата отмечена'); }
         };
 
         window.openManualTransferModal = function() {
@@ -1740,84 +1746,46 @@
             if (from === to) { showToast('Выберите разных участников', 'error'); return; }
             if (isNaN(amount) || amount <= 0) return;
 
-            currentTrip.settlements.push({
+            const item = {
                 id: 'stl_' + Date.now(),
                 from, to, amount, note,
                 timestamp: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-            });
-            closeModal('manualTransferModal');
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast('Ручной перевод добавлен');
+            };
+            if (await mutateTrip(t => { t.settlements.push(item); })) { closeModal('manualTransferModal'); showToast('Ручной перевод добавлен'); }
         };
 
         window.undoSettlement = async function(id) {
-            currentTrip.settlements = currentTrip.settlements.filter(s => s.id !== id);
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast('Оплата отменена', 'info');
+            if (await mutateTrip(t => { t.settlements = t.settlements.filter(x => x.id !== id); })) showToast('Оплата отменена', 'info');
         };
 
         window.handleAddParticipant = async function(e) {
             e.preventDefault();
             const name = document.getElementById('newParticipantName').value.trim();
             if (!name) return;
-            if (currentTrip.participants.some(p => p.name.toLowerCase() === name.toLowerCase())) {
-                showToast('Такой участник уже есть', 'error');
-                return;
-            }
-            currentTrip.participants.push({
-                id: 'p_' + Date.now(),
-                name,
-                bankAccounts: []
+            const ok = await mutateTrip(t => {
+                if (t.participants.some(p => p.name.toLowerCase() === name.toLowerCase())) return false;
+                t.participants.push({ id: 'p_' + Date.now(), name, bankAccounts: [], uid: '', email: '' });
             });
+            if (!ok) return showToast('Не добавлено: возможно, такой участник уже есть', 'error');
             document.getElementById('newParticipantName').value = '';
-            renderTripView();
-            await persistTrip(currentTrip);
             showToast(`Участник ${name} добавлен`);
         };
 
         window.removeParticipant = async function(id) {
-            const p = currentTrip.participants.find(x => x.id === id);
-            if (!p) return;
-            const used = currentTrip.expenses.some(e => e.payer === p.name || (e.forWhom || []).includes(p.name));
-            if (used) { showToast(`Нельзя удалить ${p.name}: есть связанные траты`, 'error'); return; }
-            currentTrip.participants = currentTrip.participants.filter(x => x.id !== id);
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast(`Участник ${p.name} удалён`, 'info');
-        };
-
-        window.updateParticipantCard = async function(id, bank, value) {
-            const p = currentTrip.participants.find(x => x.id === id);
-            if (!p) return;
-            if (!p.cards) p.cards = {};
-            p.cards[bank] = value.trim();
-            await persistTrip(currentTrip);
-            showToast('Реквизиты сохранены');
-        };
-
-        window.copySingleCard = function(id, bank) {
-            const p = currentTrip.participants.find(x => x.id === id);
-            const val = p?.cards?.[bank] || '';
-            if (!val) { showToast('Реквизиты не указаны', 'info'); return; }
-            copyToClipboard(val, `Скопировано (${bank})`);
-        };
-
-        function getSavedBankSummary(name) {
-            const p = (currentTrip?.participants || []).find(x => x.name === name);
-            if (!p?.cards) return '';
-            return BANKS.filter(b => p.cards[b]?.trim()).map(b => `${b}: ${p.cards[b].trim()}`).join('\n');
-        }
-
-        window.copyRecipientCards = function(name) {
-            const text = getSavedBankSummary(name);
-            if (!text) return;
-            copyToClipboard(`${name}:\n${text}`, `Реквизиты (${name}) скопированы`);
+            const ok = await mutateTrip(t => {
+                const p = t.participants.find(x => x.id === id);
+                if (!p || (p.uid && !canEdit(p))) return false;
+                const used = t.expenses.some(e => e.payer === p.name || (e.forWhom || []).includes(p.name))
+                    || t.settlements.some(x => x.from === p.name || x.to === p.name);
+                if (used) return false;
+                t.participants = t.participants.filter(x => x.id !== id);
+            });
+            showToast(ok ? 'Участник удалён' : 'Нельзя удалить: есть связанные траты или переводы', ok ? 'info' : 'error');
         };
 
         // ==================== ЭКСПОРТ / ИМПОРТ / SEED / СБРОС ====================
         window.exportCurrentTripJSON = function() {
+            if (!isAdmin()) return;
             const target = currentTrip || createDemoTrip();
             const blob = new Blob([JSON.stringify(target, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -1831,14 +1799,14 @@
 
         window.importTripJSON = function(e) {
             const file = e.target.files[0];
-            if (!file) return;
+            if (!file || !isAdmin()) return;
             const reader = new FileReader();
             reader.onload = async (evt) => {
                 try {
                     const parsed = JSON.parse(evt.target.result);
                     const id = parsed.id || ('trip_' + Date.now());
                     const trip = normalizeTrip(id, { ...parsed, id, revision: 0 });
-                    await persistTrip(trip, { isNew: true });
+                    if (!await persistTrip(trip)) return;
                     closeModal('utilsModal');
                     showToast('Поездка импортирована');
                     await openTrip(id);
@@ -1851,40 +1819,51 @@
         };
 
         window.seedFirestoreDemo = async function() {
-            if (!currentUser) return;
+            if (!isAdmin()) return;
+            const snap = await getDoc(doc(db, TRIPS_COLLECTION, DEMO_TRIP_ID));
+            if (snap.exists() && !confirm('Демо-поездка уже есть. Перезаписать вместе с реквизитами и привязками?')) return;
+            if (!await persistTrip(createDemoTrip())) return;
+            closeModal('utilsModal');
+            showToast('Демо-поездка загружена');
+            await openTrip(DEMO_TRIP_ID);
+        };
+
+        window.resetCurrentTripToDemo = async function() {
+            if (!isAdmin() || !currentTrip) return showToast('Сначала откройте поездку', 'info');
+            if (!confirm('Заменить траты этой поездки демо-данными и очистить переводы?')) return;
             const demo = createDemoTrip();
-        window.addParticipantBank = async function(participantId) {
-            const p = currentTrip.participants.find(x => x.id === participantId);
-            if (!p) return;
-            if (!Array.isArray(p.bankAccounts)) p.bankAccounts = [];
-            p.bankAccounts.push({
-                id: 'bank_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                bankName: '',
-                accountNumber: '',
-                phone: '',
-                note: ''
+            const ok = await mutateTrip(t => {
+                demo.participants.forEach(p => { if (!t.participants.some(x => x.name === p.name)) t.participants.push(p); });
+                t.expenses = demo.expenses;
+                t.settlements = [];
             });
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast('Банк добавлен — заполните реквизиты', 'info');
+            if (ok) { closeModal('utilsModal'); showToast('Данные сброшены'); }
         };
 
-        window.removeParticipantBank = async function(participantId, bankId) {
-            const p = currentTrip.participants.find(x => x.id === participantId);
-            if (!p || !Array.isArray(p.bankAccounts)) return;
-            p.bankAccounts = p.bankAccounts.filter(b => b.id !== bankId);
-            renderTripView();
-            await persistTrip(currentTrip);
-            showToast('Банк удалён', 'info');
+        async function editBanks(participantId, change) {
+            return mutateTrip(t => {
+                const p = t.participants.find(x => x.id === participantId);
+                if (!canEdit(p)) return false;
+                return change(p);
+            });
+        }
+
+        window.addParticipantBank = async function(pid) {
+            const id = 'bank_' + Date.now();
+            await editBanks(pid, p => { p.bankAccounts.push({ id, bankName: '', accountNumber: '', phone: '', note: '' }); });
         };
 
-        window.updateParticipantBankField = async function(participantId, bankId, field, value) {
-            const p = currentTrip.participants.find(x => x.id === participantId);
-            const acc = p?.bankAccounts?.find(b => b.id === bankId);
-            if (!acc) return;
-            acc[field] = String(value || '').trim();
-            await persistTrip(currentTrip);
-            showToast('Реквизиты сохранены');
+        window.removeParticipantBank = async function(pid, bankId) {
+            if (await editBanks(pid, p => { p.bankAccounts = p.bankAccounts.filter(b => b.id !== bankId); })) showToast('Банк удалён', 'info');
+        };
+
+        window.updateParticipantBankField = async function(pid, bankId, field, value) {
+            const ok = await editBanks(pid, p => {
+                const acc = p.bankAccounts.find(b => b.id === bankId);
+                if (!acc) return false;
+                acc[field] = value.trim();
+            });
+            if (ok) showToast('Реквизиты сохранены');
         };
 
         window.copyParticipantBankField = function(participantId, bankId, field) {
@@ -1959,18 +1938,8 @@
             setTimeout(() => { el.classList.add('opacity-0', 'translate-y-2'); setTimeout(() => el.remove(), 300); }, 2800);
         }
 
-        // События сети и вкладок
-        window.addEventListener('online', () => {
-            isOnline = true;
-            if (!currentUser) return;
-            updateSyncBadge('synced', 'Firestore онлайн');
-            if (currentView === 'lobby') loadAllTripsForLobby();
-            else if (currentTripId) subscribeToTrip(currentTripId);
-        });
-        window.addEventListener('offline', () => {
-            isOnline = false;
-            if (currentUser) updateSyncBadge('offline', 'Офлайн-кэш');
-        });
+        window.addEventListener('online', () => updateSyncBadge('synced', 'Firestore онлайн'));
+        window.addEventListener('offline', () => updateSyncBadge('error', 'Нет сети'));
 
         document.querySelectorAll('.tab-btn').forEach(btn => {
             btn.addEventListener('click', () => switchTab(btn.dataset.tab));

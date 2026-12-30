@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Делим Траты — Поездки и расчёт расходов</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -63,6 +63,42 @@
             #trip-view tr { padding: 10px 16px; }
             #trip-view td { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; text-align: right; white-space: normal; }
             #trip-view td::before { content: attr(data-label); color: #64748b; font-weight: 500; text-align: left; }
+        }
+        @media (max-width: 639px) {
+            /* поля от 16px, чтобы iPhone не увеличивал страницу при вводе */
+            body input:not([type="checkbox"]):not([type="file"]), body select { font-size: 16px; min-height: 44px; min-width: 0; }
+            body input[type="date"] { -webkit-appearance: none; appearance: none; width: 100%; background: #fff; }
+            main { padding: 16px 12px; }
+
+            /* вкладки поездки закреплены снизу */
+            #tripSubBar { padding: 0; border: 0; overflow: visible; }
+            #tripNav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; width: auto; border-radius: 0;
+                background: #fff; border-top: 1px solid #e2e8f0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+            #tripNav .tab-btn { min-height: 52px; }
+            body:has(#tripSubBar:not(.hidden)) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+            #toastContainer { left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); max-width: none; width: auto; }
+
+            /* кнопки-значки удобно нажимать пальцем */
+            main button[title], header button[title], [id$="Modal"] h3 + button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+            header button[title].hidden { display: none; }
+            main button:not([title]) { min-height: 40px; }
+
+            /* окна выезжают снизу и прокручиваются */
+            [id$="Modal"] { align-items: flex-end !important; padding: 0 !important; }
+            [id$="Modal"] > div { max-width: none; max-height: 90vh; max-height: 90dvh; overflow-y: auto; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+
+            /* итоги компактнее */
+            #tab-summary > .grid > div { padding: 12px; }
+            #tab-summary > .grid > div > div:first-child > div { display: none; }
+            #tab-summary > .grid span { text-transform: none; letter-spacing: 0; }
+            #kpiTotalExpenses, #kpiRemainingToPay { font-size: 18px; }
+            #suggestedTransfersList { padding: 12px; }
+            #suggestedTransfersList > div > div:first-child { flex-wrap: wrap; }
+
+            /* заголовок карточки: имя или описание траты */
+            #summaryTableBody td:first-child, #expensesTableBody td:nth-child(2) { order: -1; font-size: 16px; font-weight: 700; text-align: left; }
+            #summaryTableBody td:first-child::before, #expensesTableBody td:nth-child(2)::before { content: none; }
+            #summaryTableBody tr, #expensesTableBody tr { display: flex !important; flex-direction: column; }
         }
     </style>
 </head>
@@ -1196,6 +1232,7 @@
 
         window.switchTab = function(tabName) {
             activeTab = tabName;
+            window.scrollTo(0, 0);
             ['summary', 'expenses', 'participants'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('hidden', t !== tabName);
             });

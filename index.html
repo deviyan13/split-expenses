@@ -677,7 +677,6 @@
 
         const LOCAL_TRIPS_KEY = 'delim_traty_trips_v3';
         const DEMO_TRIP_ID = 'ng-mensk-grodna-2026';
-        const BANKS = ['Приорбанк', 'Беларусбанк', 'Белинвестбанк', 'Альфабанк'];
         const TRIPS_COLLECTION = 'trips';
 
         const app = initializeApp(firebaseConfig);
@@ -704,11 +703,11 @@
         // ==================== ДЕМО-ДАННЫЕ ====================
         function createDemoTrip() {
             const participants = [
-                { id: 'p_denis', name: 'Денис', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
-                { id: 'p_zhenya', name: 'Женя', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
-                { id: 'p_dasha', name: 'Даша', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
-                { id: 'p_angelina', name: 'Ангелина', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
-                { id: 'p_alina', name: 'Алина', cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' } },
+                { id: 'p_denis', name: 'Денис', bankAccounts: [] },
+                { id: 'p_zhenya', name: 'Женя', bankAccounts: [] },
+                { id: 'p_dasha', name: 'Даша', bankAccounts: [] },
+                { id: 'p_angelina', name: 'Ангелина', bankAccounts: [] },
+                { id: 'p_alina', name: 'Алина', bankAccounts: [] },
             ];
             const all = participants.map(p => p.name);
             const rawExpenses = [
@@ -843,46 +842,46 @@
                 fallback.textContent = (email.charAt(0) || 'G').toUpperCase();
                 if (user.photoURL) {
                     img.src = user.photoURL;
-                    img.classList.remove('hidden');
-                    fallback.classList.add('hidden');
-                } else {
-                    img.classList.add('hidden');
-                    fallback.classList.remove('hidden');
-                }
-            } else {
-                currentView = 'auth';
-                currentTrip = null;
-                currentTripId = null;
-                document.getElementById('lobby-view').classList.add('hidden');
-                document.getElementById('trip-view').classList.add('hidden');
-                document.getElementById('tripSubBar').classList.add('hidden');
-                document.getElementById('mobileLobbyBtn').classList.add('hidden');
-                document.getElementById('headerTitle').textContent = 'Делим Траты';
-                document.getElementById('headerSubtitle').textContent = 'Требуется вход через Google';
-                document.getElementById('footerTripLinkHint').textContent = '';
-                updateSyncBadge('local', 'Ожидание входа');
-            }
-            lucide.createIcons();
-        }
+        function migrateParticipant(p, idx = 0) {
+            const base = {
+                id: p?.id || ('p_' + Date.now() + '_' + idx),
+                name: p?.name || 'Участник',
+                bankAccounts: []
+            };
 
-        // ==================== FIRESTORE ОПЕРАЦИИ ====================
-        function handleFirestoreError(err, context = 'Firestore') {
-            const code = err?.code || '';
-            const msg = code === 'permission-denied'
-                ? `${context}: доступ запрещён правилами Firestore (permission-denied). Проверьте, что ваш email разрешён в Rules.`
-                : `${context}: ${err?.message || 'ошибка соединения'}`;
-            showErrorBanner(msg);
-            updateSyncBadge('error', 'Ошибка доступа');
+            if (Array.isArray(p?.bankAccounts)) {
+                base.bankAccounts = p.bankAccounts.map((acc, aIdx) => ({
+                    id: acc?.id || ('bank_' + Date.now() + '_' + idx + '_' + aIdx),
+                    bankName: String(acc?.bankName || ''),
+                    accountNumber: String(acc?.accountNumber || ''),
+                    phone: String(acc?.phone || ''),
+                    note: String(acc?.note || '')
+                }));
+            } else if (p?.cards && typeof p.cards === 'object') {
+                // Автоматическая миграция старого формата cards -> bankAccounts
+                const legacyEntries = Object.entries(p.cards);
+                base.bankAccounts = legacyEntries
+                    .filter(([, val]) => String(val || '').trim().length > 0)
+                    .map(([bankName, val], aIdx) => ({
+                        id: 'bank_mig_' + idx + '_' + aIdx,
+                        bankName: String(bankName),
+                        accountNumber: String(val).trim(),
+                        phone: '',
+                        note: ''
+                    }));
+            }
+            return base;
         }
 
         function normalizeTrip(id, raw = {}) {
+            const rawParticipants = Array.isArray(raw.participants) ? raw.participants : [];
             return {
                 id: raw.id || id,
                 name: raw.name || 'Без названия',
                 currency: raw.currency || 'BYN',
                 startDate: raw.startDate || '',
                 endDate: raw.endDate || '',
-                participants: Array.isArray(raw.participants) ? raw.participants : [],
+                participants: rawParticipants.map((p, idx) => migrateParticipant(p, idx)),
                 expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
                 settlements: Array.isArray(raw.settlements) ? raw.settlements : [],
                 revision: Number(raw.revision) || 1,
@@ -1138,7 +1137,7 @@
             const participants = uniqueNames.map((n, idx) => ({
                 id: 'p_' + Date.now() + '_' + idx,
                 name: n,
-                cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' }
+                bankAccounts: []
             }));
 
             const slug = name.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 24) || 'trip';
@@ -1344,8 +1343,46 @@
                     </div>
                 `;
             } else {
-                list.innerHTML = calc.transfers.map(t => {
-                    const bankSummary = getSavedBankSummary(t.to);
+                list.innerHTML = calc.transfers.map((t, idx) => {
+                    const recipient = (currentTrip.participants || []).find(p => p.name === t.to);
+                    const accounts = (recipient?.bankAccounts || []).filter(acc =>
+                        acc.bankName?.trim() || acc.accountNumber?.trim() || acc.phone?.trim()
+                    );
+                    const panelId = `transfer-banks-${idx}`;
+                    const banksPanelHtml = accounts.length ? `
+                        <div id="${panelId}" class="hidden pt-2 mt-1 border-t border-slate-200/70 space-y-2">
+                            ${accounts.map(acc => `
+                                <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-xs space-y-1.5">
+                                    <div class="font-bold text-slate-800 flex items-center justify-between gap-2">
+                                        <span>${escapeHtml(acc.bankName || 'Банк')}</span>
+                                        ${acc.note ? `<span class="text-[11px] font-medium text-slate-400 truncate">${escapeHtml(acc.note)}</span>` : ''}
+                                    </div>
+                                    ${acc.accountNumber ? `
+                                        <div class="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                                            <div class="min-w-0">
+                                                <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Счёт / карта</span>
+                                                <span class="font-mono font-semibold text-slate-800 break-all">${escapeHtml(acc.accountNumber)}</span>
+                                            </div>
+                                            <button type="button" onclick='copyBankValue(${JSON.stringify(acc.accountNumber)}, "Номер счёта / карты скопирован")' class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 bg-white shrink-0" title="Копировать счёт / карту">
+                                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+                                    ` : ''}
+                                    ${acc.phone ? `
+                                        <div class="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                                            <div class="min-w-0">
+                                                <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Телефон</span>
+                                                <span class="font-mono font-semibold text-slate-800 break-all">${escapeHtml(acc.phone)}</span>
+                                            </div>
+                                            <button type="button" onclick='copyBankValue(${JSON.stringify(acc.phone)}, "Номер телефона скопирован")' class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 bg-white shrink-0" title="Копировать телефон">
+                                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : '';
                     return `
                         <div class="flex flex-col justify-between p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white transition-all gap-3">
                             <div class="flex items-center justify-between gap-2">
@@ -1363,13 +1400,14 @@
                                     <i data-lucide="check" class="w-4 h-4"></i>
                                     Отметить оплаченным
                                 </button>
-                                ${bankSummary ? `
-                                    <button onclick='copyRecipientCards(${JSON.stringify(t.to)})' class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
-                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                                        Реквизиты
+                                ${accounts.length ? `
+                                    <button type="button" onclick="toggleTransferBanks('${panelId}')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
+                                        <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
+                                        Реквизиты (${accounts.length})
                                     </button>
                                 ` : ''}
                             </div>
+                            ${banksPanelHtml}
                         </div>
                     `;
                 }).join('');
@@ -1523,20 +1561,47 @@
             }
             grid.innerHTML = participants.map(p => {
                 const count = (currentTrip.expenses || []).filter(e => e.payer === p.name || (e.forWhom || []).includes(p.name)).length;
-                const banksHtml = BANKS.map(bank => {
-                    const val = (p.cards && p.cards[bank]) ? p.cards[bank] : '';
-                    return `
+                const accounts = Array.isArray(p.bankAccounts) ? p.bankAccounts : [];
+
+                const banksHtml = accounts.length ? accounts.map(acc => `
+                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
                         <div class="flex items-center gap-2">
-                            <span class="text-xs font-medium text-slate-500 w-28 shrink-0">${bank}</span>
-                            <input type="text" value="${escapeHtml(val)}" placeholder="Номер карты / телефона"
-                                onchange="updateParticipantCard('${p.id}', '${bank}', this.value)"
-                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 focus:border-indigo-500 outline-none text-xs">
-                            <button type="button" onclick='copySingleCard("${p.id}", "${bank}")' class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 shrink-0" title="Копировать">
+                            <input type="text" value="${escapeHtml(acc.bankName || '')}" placeholder="Название банка (напр. Приорбанк, Альфа-Банк)"
+                                onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'bankName', this.value)"
+                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs font-semibold">
+                            <button type="button" onclick="removeParticipantBank('${p.id}', '${acc.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 bg-white shrink-0" title="Удалить банк">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <input type="text" value="${escapeHtml(acc.accountNumber || '')}" placeholder="Номер счёта / карты"
+                                onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'accountNumber', this.value)"
+                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs font-mono">
+                            <button type="button" onclick="copyParticipantBankField('${p.id}', '${acc.id}', 'accountNumber')" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 bg-white shrink-0" title="Копировать номер счёта / карты">
                                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                             </button>
                         </div>
-                    `;
-                }).join('');
+
+                        <div class="flex items-center gap-2">
+                            <input type="tel" value="${escapeHtml(acc.phone || '')}" placeholder="Номер телефона (ЕРИП / СБП)"
+                                onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'phone', this.value)"
+                                class="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs font-mono">
+                            <button type="button" onclick="copyParticipantBankField('${p.id}', '${acc.id}', 'phone')" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 bg-white shrink-0" title="Копировать номер телефона">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+
+                        <input type="text" value="${escapeHtml(acc.note || '')}" placeholder="Комментарий (необязательно)"
+                            onchange="updateParticipantBankField('${p.id}', '${acc.id}', 'note', this.value)"
+                            class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-indigo-500 outline-none text-xs text-slate-600">
+                    </div>
+                `).join('') : `
+                    <div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3 text-center">
+                        Реквизиты пока не добавлены. Нажмите «+ Добавить банк».
+                    </div>
+                `;
+
                 return `
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 flex flex-col gap-3">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1547,9 +1612,13 @@
                                     <div class="text-xs text-slate-400">Участвует в ${count} тратах</div>
                                 </div>
                             </div>
-                            <button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            <button onclick="removeParticipant('${p.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Удалить участника"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
-                        <div class="space-y-2">${banksHtml}</div>
+                        <div class="space-y-2.5">${banksHtml}</div>
+                        <button type="button" onclick="addParticipantBank('${p.id}')" class="mt-1 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold transition-colors">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Добавить банк
+                        </button>
                     </div>
                 `;
             }).join('');
@@ -1700,7 +1769,7 @@
             currentTrip.participants.push({
                 id: 'p_' + Date.now(),
                 name,
-                cards: { 'Приорбанк': '', 'Беларусбанк': '', 'Белинвестбанк': '', 'Альфабанк': '' }
+                bankAccounts: []
             });
             document.getElementById('newParticipantName').value = '';
             renderTripView();
@@ -1784,60 +1853,60 @@
         window.seedFirestoreDemo = async function() {
             if (!currentUser) return;
             const demo = createDemoTrip();
-            demo.revision = 0;
-            await persistTrip(demo, { isNew: true });
-            closeModal('utilsModal');
-            if (currentView === 'lobby') await loadAllTripsForLobby();
-            showToast('Демо-поездка загружена в Firestore');
-        };
-
-        window.resetCurrentTripToDemo = async function() {
-            if (!currentTrip) return;
-            const demo = createDemoTrip();
-            currentTrip.participants = demo.participants;
-            currentTrip.expenses = demo.expenses;
-            currentTrip.settlements = [];
-            closeModal('utilsModal');
+        window.addParticipantBank = async function(participantId) {
+            const p = currentTrip.participants.find(x => x.id === participantId);
+            if (!p) return;
+            if (!Array.isArray(p.bankAccounts)) p.bankAccounts = [];
+            p.bankAccounts.push({
+                id: 'bank_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                bankName: '',
+                accountNumber: '',
+                phone: '',
+                note: ''
+            });
             renderTripView();
             await persistTrip(currentTrip);
-            showToast('Данные сброшены к демо-примеру', 'info');
+            showToast('Банк добавлен — заполните реквизиты', 'info');
         };
 
-        // ==================== УТИЛИТЫ UI ====================
-        function updateSyncBadge(mode, text) {
-            const badge = document.getElementById('syncStatusBadge');
-            const styles = {
-                synced: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                syncing: 'bg-sky-50 text-sky-700 border-sky-200',
-                offline: 'bg-amber-50 text-amber-700 border-amber-200',
-                error: 'bg-rose-50 text-rose-700 border-rose-200',
-                local: 'bg-slate-100 text-slate-600 border-slate-200'
-            };
-            const dots = {
-                synced: 'bg-emerald-500',
-                syncing: 'bg-sky-500 animate-pulse',
-                offline: 'bg-amber-500',
-                error: 'bg-rose-500',
-                local: 'bg-slate-400'
-            };
-            badge.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${styles[mode] || styles.local}`;
-            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dots[mode] || dots.local}"></span><span>${escapeHtml(text)}</span>`;
-        }
-
-        function showErrorBanner(msg) {
-            document.getElementById('errorBannerText').textContent = msg;
-            document.getElementById('errorBanner').classList.remove('hidden');
-            lucide.createIcons();
-        }
-
-        window.dismissErrorBanner = function() {
-            document.getElementById('errorBanner').classList.add('hidden');
+        window.removeParticipantBank = async function(participantId, bankId) {
+            const p = currentTrip.participants.find(x => x.id === participantId);
+            if (!p || !Array.isArray(p.bankAccounts)) return;
+            p.bankAccounts = p.bankAccounts.filter(b => b.id !== bankId);
+            renderTripView();
+            await persistTrip(currentTrip);
+            showToast('Банк удалён', 'info');
         };
 
-        window.openModal = function(id) {
-            const el = document.getElementById(id);
-            el.classList.remove('hidden');
-            el.classList.add('flex');
+        window.updateParticipantBankField = async function(participantId, bankId, field, value) {
+            const p = currentTrip.participants.find(x => x.id === participantId);
+            const acc = p?.bankAccounts?.find(b => b.id === bankId);
+            if (!acc) return;
+            acc[field] = String(value || '').trim();
+            await persistTrip(currentTrip);
+            showToast('Реквизиты сохранены');
+        };
+
+        window.copyParticipantBankField = function(participantId, bankId, field) {
+            const p = currentTrip.participants.find(x => x.id === participantId);
+            const acc = p?.bankAccounts?.find(b => b.id === bankId);
+            const val = acc?.[field] || '';
+            if (!val) {
+                showToast(field === 'phone' ? 'Телефон не указан' : 'Счёт / карта не указаны', 'info');
+                return;
+            }
+            copyToClipboard(val, field === 'phone' ? 'Телефон скопирован' : 'Номер счёта / карты скопирован');
+        };
+
+        window.copyBankValue = function(value, msg) {
+            if (!value) return;
+            copyToClipboard(value, msg || 'Скопировано');
+        };
+
+        window.toggleTransferBanks = function(panelId) {
+            const el = document.getElementById(panelId);
+            if (!el) return;
+            el.classList.toggle('hidden');
             lucide.createIcons();
         };
 

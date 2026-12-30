@@ -434,7 +434,12 @@
                         <div class="space-y-2">
                             <label class="inline-flex items-center gap-2 text-sm font-semibold"><input type="checkbox" id="customMode" onchange="updateLiveSharePreview()" class="w-4 h-4"> Свои суммы (не поровну)</label>
                             <div id="customShares" class="hidden grid sm:grid-cols-2 gap-2"></div>
-                            <label class="block text-xs font-semibold text-slate-600">Фото чека<input type="file" id="expReceipt" accept="image/*" class="block w-full mt-1 text-sm"></label>
+                            <div id="currentReceipt" class="hidden flex-wrap items-center gap-2 text-sm">
+                                <span id="currentReceiptText"></span>
+                                <button type="button" onclick="showReceipt(document.getElementById('editExpenseId').value)" class="px-3 py-2 rounded-xl border border-slate-200 text-indigo-700 font-semibold">Посмотреть</button>
+                                <button type="button" id="detachBtn" onclick="toggleDetach()" class="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 font-semibold"></button>
+                            </div>
+                            <label class="block text-xs font-semibold text-slate-600">Чек: фото или PDF<input type="file" id="expReceipt" accept="image/*,application/pdf,.pdf" class="block w-full mt-1 text-sm"></label>
                         </div>
 
                         <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1852,8 +1857,12 @@
                 }
             }
             const file = document.getElementById('expReceipt').files[0];
+            if (file && isPdf(file) && file.size > PDF_LIMIT) return showToast('PDF больше 700 КБ: сожмите его или прикрепите фото', 'error');
             const old = currentTrip.expenses.find(x => x.id === editId);
-            const item = { id: editId || 'exp_' + Date.now(), date, desc, amount, payer, forWhom, shares, hasReceipt: Boolean(old?.hasReceipt) };
+            if (detachReceipt && !file && old?.hasReceipt) {
+                try { await deleteDoc(receiptRef(editId)); } catch (err) { return handleFirestoreError(err, 'Открепление чека'); }
+            }
+            const item = { id: editId || 'exp_' + Date.now(), date, desc, amount, payer, forWhom, shares, hasReceipt: Boolean(old?.hasReceipt) && !(detachReceipt && !file) };
             const ok = await mutateTrip(t => {
                 const idx = t.expenses.findIndex(x => x.id === item.id);
                 if (idx === -1) t.expenses.push({ ...item, by: currentUser.uid });
@@ -1882,6 +1891,8 @@
             document.getElementById('cancelEditExpenseBtn').classList.remove('hidden');
             document.getElementById('customMode').checked = Boolean(exp.shares);
             renderShares(exp.shares || {});
+            document.getElementById('expReceipt').value = '';
+            setReceiptState(Boolean(exp.hasReceipt));
             updateLiveSharePreview();
             lucide.createIcons();
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1892,6 +1903,7 @@
             document.getElementById('expDesc').value = '';
             document.getElementById('expAmount').value = '';
             document.getElementById('expReceipt').value = '';
+            setReceiptState(false);
             document.getElementById('customMode').checked = false;
             document.getElementById('customShares').dataset.names = '';
             document.getElementById('expenseFormTitle').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-indigo-600"></i> Добавить расход`;
@@ -1904,9 +1916,33 @@
 
         const receiptRef = (expId, tripId = currentTripId) => doc(db, TRIPS_COLLECTION, tripId, 'receipts', expId);
 
+        const PDF_LIMIT = 700000; // в base64 влезает в документ 1 МБ
+        const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+        let detachReceipt = false;
+
+        function setReceiptState(has, detach = false) {
+            detachReceipt = detach;
+            const box = document.getElementById('currentReceipt');
+            box.classList.toggle('hidden', !has);
+            box.classList.toggle('flex', has);
+            document.getElementById('currentReceiptText').textContent = detach ? 'Чек открепится после сохранения' : 'Чек прикреплён';
+            document.getElementById('detachBtn').textContent = detach ? 'Вернуть' : 'Открепить';
+        }
+        window.toggleDetach = () => setReceiptState(true, !detachReceipt);
+
         // Фото сжимается на телефоне и хранится в базе как base64 (лимит документа 1 МБ)
         async function saveReceipt(expId, file) {
             try {
+                if (isPdf(file)) {
+                    const url = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(reader.error);
+                        reader.readAsDataURL(file);
+                    });
+                    await storeReceipt(expId, 'data:application/pdf;base64,' + url.split(',')[1]);
+                    return;
+                }
                 const img = await createImageBitmap(file);
                 const canvas = document.createElement('canvas');
                 let side = 1400, data;
@@ -1918,10 +1954,32 @@
                     data = canvas.toDataURL('image/jpeg', 0.7);
                     side *= 0.8;
                 } while (data.length > 700000);
-                await setDoc(receiptRef(expId), { data });
-                await mutateTrip(t => { const x = t.expenses.find(e => e.id === expId); if (!x) return false; x.hasReceipt = true; });
+                await storeReceipt(expId, data);
             } catch (err) {
                 handleFirestoreError(err, 'Сохранение чека');
+            }
+        }
+
+        async function storeReceipt(expId, data) {
+            await setDoc(receiptRef(expId), { data });
+            await mutateTrip(t => { const x = t.expenses.find(e => e.id === expId); if (!x) return false; x.hasReceipt = true; });
+        }
+
+        async function renderPdf(data, box) {
+            const base = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/';
+            const pdfjs = await import(base + 'pdf.min.mjs');
+            pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+            const bytes = Uint8Array.from(atob(data.split(',')[1]), c => c.charCodeAt(0));
+            const pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+            for (let n = 1; n <= pdf.numPages; n++) {
+                const page = await pdf.getPage(n);
+                const viewport = page.getViewport({ scale: 2 });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                canvas.style.cssText = 'width:100%;max-width:700px;margin:0 auto 12px;background:#fff';
+                box.appendChild(canvas);
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
             }
         }
 
@@ -1929,15 +1987,30 @@
             try {
                 const snap = await getDoc(receiptRef(expId));
                 if (!snap.exists()) return showToast('Чек не найден', 'info');
+                const { data } = snap.data();
                 const box = document.createElement('div');
-                box.className = 'fixed inset-0 z-[55] overflow-auto p-4 bg-slate-900/90 text-center cursor-pointer';
-                box.innerHTML = '<p class="text-white text-sm mb-3">Нажмите, чтобы закрыть</p>';
-                const img = new Image();
-                img.src = snap.data().data;
-                img.style.cssText = 'max-width:100%;margin:auto;border-radius:12px';
-                box.appendChild(img);
-                box.onclick = () => box.remove();
+                box.className = 'fixed inset-0 z-[55] overflow-auto p-4 bg-slate-900/90 text-center';
+                const close = document.createElement('button');
+                close.type = 'button';
+                close.textContent = 'Закрыть';
+                close.className = 'sticky top-0 mb-3 px-6 py-3 rounded-xl bg-white font-semibold shadow-lg';
+                close.onclick = () => box.remove();
+                box.appendChild(close);
                 document.body.appendChild(box);
+                if (data.startsWith('data:application/pdf')) {
+                    const link = document.createElement('a');
+                    link.href = data;
+                    link.download = 'чек.pdf';
+                    link.textContent = 'Скачать PDF';
+                    link.className = 'block text-white underline text-sm mb-3';
+                    box.appendChild(link);
+                    await renderPdf(data, box);
+                } else {
+                    const img = new Image();
+                    img.src = data;
+                    img.style.cssText = 'max-width:100%;margin:auto;border-radius:12px';
+                    box.appendChild(img);
+                }
             } catch (err) {
                 handleFirestoreError(err, 'Открытие чека');
             }

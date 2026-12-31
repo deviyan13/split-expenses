@@ -68,7 +68,7 @@ const legs = [[66, 0, 1, 'far'], [141, .25, -1, 'far'], [54, .5, 1, 'near'], [13
     return { hx, phase, bend, path, paw };
 });
 
-function drawLeg(l, cycle, walk, bob) {
+function drawLeg(l, cycle, walk, bob, sit) {
     const t = (cycle + l.phase) % 1;
     let dx = STRIDE / 2 - STRIDE * t / DUTY, lift = 0;
     if (t >= DUTY) {
@@ -76,13 +76,41 @@ function drawLeg(l, cycle, walk, bob) {
         dx = -STRIDE / 2 + STRIDE * (1 - Math.cos(Math.PI * s)) / 2;
         lift = Math.sin(Math.PI * s) * 11;
     }
-    const hy = 108 + bob, fx = l.hx + dx * walk, fy = GROUND - 5 - lift * walk;
-    const vx = fx - l.hx, vy = fy - hy, d = Math.hypot(vx, vy);
-    const h = Math.sqrt(Math.max(0, 529 - d * d / 4)) * l.bend;
-    l.path.setAttribute('d', `M${l.hx} ${hy}Q${l.hx + vx / 2 - vy / d * h} ${hy + vy / 2 + vx / d * h} ${fx} ${fy}`);
+    const hind = l.bend > 0;
+    const [hx, hy] = sitPoint(l.hx, 108 + bob, sit);
+    const fx = mix(l.hx + dx * walk, hind ? (l.hx === 66 ? 108 : 101) : l.hx + 6, sit), fy = GROUND - 5 - lift * walk;
+    const vx = fx - hx, vy = fy - hy, d = Math.hypot(vx, vy);
+    const h = Math.sqrt(Math.max(0, 529 - d * d / 4)) * l.bend * (1 - sit);
+    l.path.setAttribute('d', `M${hx} ${hy}Q${hx + vx / 2 - vy / d * h} ${hy + vy / 2 + vx / d * h} ${fx} ${fy}`);
     l.paw.setAttribute('cx', fx + 3);
     l.paw.setAttribute('cy', fy);
 }
+
+// ---- поза сидя: s от 0 (стоит) до 1 (сидит) ----
+const mix = (a, b, s) => a + (b - a) * s;
+function sitPoint(x, y, s) { // поворот вокруг плеч: попа опускается
+    const a = -24 * s * Math.PI / 180, dx = x - 140, dy = y - 100;
+    return [140 + dx * Math.cos(a) - dy * Math.sin(a), 100 + dx * Math.sin(a) + dy * Math.cos(a)];
+}
+function tailPath(s, w) {
+    const stand = [49,95, 24,93, 18+w/2,72, 26+w,52], seat = [56,137, 32,156, 8,146, 16+w/2,122];
+    const p = stand.map((v, i) => mix(v, seat[i], s));
+    const at = (i, t) => (1-t)**3*p[i] + 3*(1-t)**2*t*p[i+2] + 3*(1-t)*t*t*p[i+4] + t**3*p[i+6];
+    return [`M${p[0]} ${p[1]}C${p.slice(2).join(' ')}`, `M${at(0,.94)} ${at(1,.94)}L${p[6]} ${p[7]}`];
+}
+function makeHaunch(group, paw) {
+    const h = group.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'g'));
+    h.setAttribute('opacity', 0);
+    h.innerHTML = `
+        <path d="M82 141C92 138 103 139 108 143C112 147 109 151 102 151L84 151C78 150 77 144 82 141Z" fill="#f59a45"/>
+        <path d="M55 138C50 122 61 108 77 107C94 106 106 119 102 132C100 139 93 141 90 145C84 151 62 151 55 138Z" fill="#f59a45"/>
+        <path d="M70 108C88 103 105 116 102 131C100 139 92 140 89 146" fill="none" stroke="#d9742c" stroke-width="3" stroke-linecap="round"/>
+        <path d="M62 116q10 3 12 13M55 128q8 1 11 9" fill="none" stroke="#d9742c" stroke-width="5" stroke-linecap="round"/>`;
+    group.appendChild(paw); // задняя лапка поверх бедра
+    return h;
+}
+const haunch = makeHaunch(q('near'), legs[2].paw);
+let sit = 1;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let tripId = null, target = 0, shown = 0, walk = 0, dist = 0, dir = 1, last = 0;
@@ -96,7 +124,11 @@ function frame(now) {
 
     // пока открыт котик после оплаты, стоим на месте
     const busy = document.getElementById('memeOverlay');
-    const diff = busy ? 0 : target - shown;
+    let diff = busy ? 0 : target - shown;
+    // сначала встаёт, потом идёт; остановился — садится
+    const rest = !diff && !walk;
+    sit = calm ? (diff ? 0 : 1) : Math.max(0, Math.min(1, sit + (rest ? dt / 600 : -dt / 300)));
+    if (sit > 0 && !calm) diff = 0;
     const step = calm ? diff : Math.sign(diff) * Math.min(Math.abs(diff), dt / 10000);
     shown += step;
     const moving = step !== 0 && !calm;
@@ -116,12 +148,16 @@ function frame(now) {
     label.textContent = percent === 100 ? 'Все долги закрыты' : `Оплачено ${percent}%`;
     root.setAttribute('aria-valuenow', percent);
 
-    legs.forEach(l => drawLeg(l, cycle, walk, bob));
-    q('body').setAttribute('transform', `translate(0 ${bob})`);
-    q('head').setAttribute('transform', `translate(0 ${bob * .7})`);
+    legs.forEach(l => drawLeg(l, cycle, walk, bob, sit));
+    haunch.setAttribute('opacity', sit);
+    haunch.setAttribute('transform', `translate(78 151) scale(${.6 + .4 * sit}) translate(-78 -151)`);
+    legs[2].path.setAttribute('opacity', 1 - sit);
+    q('body').setAttribute('transform', `rotate(${-24 * sit} 140 100) translate(0 ${bob})`);
+    q('head').setAttribute('transform', `translate(${-3 * sit} ${bob * .7 - 5 * sit})`);
     const w = calm ? 0 : Math.sin(now / 320) * 9;
-    q('tail').setAttribute('d', `M49 95C24 93 ${18 + w / 2} 72 ${26 + w} 52`);
-    q('tip').setAttribute('d', `M${25.3 + w * .98} 54L${26 + w} 52`);
+    const [tail, tip] = tailPath(sit, w);
+    q('tail').setAttribute('d', tail);
+    q('tip').setAttribute('d', tip);
 
     const done = shown >= 1;
     q('eyes').style.display = done ? 'none' : '';

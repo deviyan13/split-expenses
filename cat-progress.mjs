@@ -39,7 +39,10 @@ root.innerHTML = `
     <path d="M130 67C130 48 144 38 161 38C180 38 193 50 193 68C197 73 195 77 190 78C185 90 174 95 160 95C142 95 130 83 130 67Z" fill="#f59a45"/>
     <path d="M153 40l3 13M162 39v15M171 40l-3 13" stroke="#d9742c" stroke-width="4" stroke-linecap="round"/>
     <ellipse cx="170" cy="80" rx="18" ry="12" fill="#fff3e2"/>
-    <path class="cp-eyes" d="M155 60v12M182 60v12" stroke="#2b2140" stroke-width="8" stroke-linecap="round"/>
+    <g class="cp-eyes" fill="#2b2140">
+      <ellipse cx="155" cy="66" rx="4.5" ry="6"/><ellipse cx="182" cy="66" rx="4" ry="6"/>
+      <circle cx="156.5" cy="63.5" r="1.8" fill="#fff"/><circle cx="183.5" cy="63.5" r="1.8" fill="#fff"/>
+    </g>
     <path class="cp-happy" d="M149 68q6-9 12 0M177 68q5-9 10 0" fill="none" stroke="#2b2140" stroke-width="3" stroke-linecap="round"/>
     <path d="M167 74h8l-4 5Z" fill="#e8678a"/>
     <path d="M171 79q-1 6-7 4M171 79q1 6 7 4" fill="none" stroke="#7a3f35" stroke-width="1.8" stroke-linecap="round"/>
@@ -122,7 +125,8 @@ function frame(now) {
 
     const done = shown >= 1;
     q('eyes').style.display = done ? 'none' : '';
-    q('eyes').style.strokeWidth = !calm && now % 3200 < 130 ? 2 : 8;
+    q('eyes').style.transformOrigin = '0 66px';
+    q('eyes').style.transform = !calm && now % 3200 < 130 ? 'scaleY(.12)' : 'none';
     q('happy').style.display = done ? '' : 'none';
     q('heart').style.display = done ? '' : 'none';
 }

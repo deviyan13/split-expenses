@@ -36,6 +36,53 @@
             from { opacity: 0; transform: translateY(4px); }
             to { opacity: 1; transform: translateY(0); }
         }
+        .cat-progress {
+            --cat-width: clamp(76px, 18vw, 140px);
+            width: min(820px, 100%);
+            padding: 0 calc(var(--cat-width) / 2);
+            box-sizing: border-box;
+            margin: 0 auto;
+        }
+        .cat-progress-stage {
+            position: relative;
+            height: calc(var(--cat-width) * .8);
+        }
+        #paymentCat {
+            position: absolute;
+            bottom: -7px;
+            left: 0;
+            width: var(--cat-width);
+            overflow: visible;
+            z-index: 1;
+        }
+        .cat-progress-track {
+            position: relative;
+            height: 24px;
+            margin: 0 -12px;
+            border-radius: 20px;
+            background: #e2e8f0;
+            overflow: hidden;
+            box-shadow: inset 0 3px 6px #0002;
+        }
+        #paymentCatFill {
+            height: 100%;
+            width: 0;
+            border-radius: 20px;
+            background-color: #f59a45;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='28' fill='%23b85f1c'%3E%3Cg transform='translate(11 9) rotate(90)'%3E%3Cellipse cy='2.5' rx='4' ry='3.2'/%3E%3Ccircle cx='-5' cy='-1.5' r='1.7'/%3E%3Ccircle cx='-2' cy='-4.5' r='1.8'/%3E%3Ccircle cx='2' cy='-4.5' r='1.8'/%3E%3Ccircle cx='5' cy='-1.5' r='1.7'/%3E%3C/g%3E%3Cg transform='translate(33 19) rotate(90)'%3E%3Cellipse cy='2.5' rx='4' ry='3.2'/%3E%3Ccircle cx='-5' cy='-1.5' r='1.7'/%3E%3Ccircle cx='-2' cy='-4.5' r='1.8'/%3E%3Ccircle cx='2' cy='-4.5' r='1.8'/%3E%3Ccircle cx='5' cy='-1.5' r='1.7'/%3E%3C/g%3E%3C/svg%3E");
+            background-position: left center;
+            background-repeat: repeat-x;
+            box-shadow: inset 0 3px 0 #fff5;
+        }
+        .cat-progress-leg {
+            fill: none;
+            stroke-width: 13;
+            stroke-linecap: round;
+        }
+        .cat-progress-leg.far { stroke: #c96f2e; }
+        .cat-progress-leg.near { stroke: #f59a45; }
+        .cat-progress-paw { fill: #fff3e2; }
+        .cat-progress-paw.far { fill: #dcc3a8; }
         .custom-scroll::-webkit-scrollbar {
             height: 6px;
             width: 6px;
@@ -328,6 +375,46 @@
                         </div>
                         <div data-extra id="kpiTransfersCount" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">0</div>
                         <p class="text-xs text-emerald-600 font-medium mt-1" id="kpiTransfersHint">Рекомендуемые переводы</p>
+                    </div>
+                </div>
+
+                <div class="cat-progress">
+                    <div class="flex items-center justify-between gap-3 mb-1">
+                        <span class="text-xs sm:text-sm font-semibold text-slate-600">Оплачено</span>
+                        <span id="paymentCatPercent" class="text-sm sm:text-base font-extrabold tabular-nums text-slate-800">0%</span>
+                    </div>
+                    <div id="paymentCatBar" role="progressbar" aria-label="Оплачено" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0%" class="overflow-visible">
+                        <div class="cat-progress-stage">
+                            <svg id="paymentCat" viewBox="0 0 200 160" aria-hidden="true">
+                                <path id="paymentCatTail" fill="none" stroke="#f59a45" stroke-width="13" stroke-linecap="round"/>
+                                <path id="paymentCatTailTip" fill="none" stroke="#fff3e2" stroke-width="13" stroke-linecap="round"/>
+                                <g id="paymentCatFarLegs"></g>
+                                <g id="paymentCatBody">
+                                    <path d="M42 97C42 76 61 70 82 74C100 78 112 72 130 73C151 74 161 87 156 103C151 119 132 119 108 117C85 115 72 122 56 117C46 113 42 107 42 97Z" fill="#f59a45"/>
+                                    <path d="M62 114C82 109 92 111 112 111C132 111 146 108 154 101C152 116 134 119 108 117C87 115 74 121 62 114Z" fill="#ffd9ad"/>
+                                    <path d="M68 75q7 10 1 21M85 76q7 9 2 18M102 77q6 8 2 15" fill="none" stroke="#d9742c" stroke-width="6" stroke-linecap="round"/>
+                                </g>
+                                <g id="paymentCatNearLegs"></g>
+                                <g id="paymentCatHead">
+                                    <path d="M133 56L134 26Q136 21 141 25L158 42ZM164 41L183 24Q188 22 188 28L186 58Z" fill="#f59a45" stroke="#f59a45" stroke-width="4" stroke-linejoin="round"/>
+                                    <path d="M138 47L139 32L151 43ZM172 42L183 32L182 49Z" fill="#ff9fb4"/>
+                                    <path d="M130 67C130 48 144 38 161 38C180 38 193 50 193 68C197 73 195 77 190 78C185 90 174 95 160 95C142 95 130 83 130 67Z" fill="#f59a45"/>
+                                    <path d="M153 40l3 13M162 39v15M171 40l-3 13" stroke="#d9742c" stroke-width="4" stroke-linecap="round"/>
+                                    <ellipse cx="170" cy="80" rx="18" ry="12" fill="#fff3e2"/>
+                                    <g id="paymentCatEyes" fill="#2b2140">
+                                        <g><ellipse cx="155" cy="66" rx="4.5" ry="6"/><circle cx="156.5" cy="63.5" r="1.8" fill="#fff"/></g>
+                                        <g><ellipse cx="182" cy="66" rx="4" ry="6"/><circle cx="183.5" cy="63.5" r="1.8" fill="#fff"/></g>
+                                    </g>
+                                    <path id="paymentCatHappy" d="M149 68q6-9 12 0M177 68q5-9 10 0" fill="none" stroke="#2b2140" stroke-width="3" stroke-linecap="round" opacity="0"/>
+                                    <path d="M167 74h8l-4 5Z" fill="#e8678a" stroke="#e8678a" stroke-width="2" stroke-linejoin="round"/>
+                                    <path d="M171 79q-1 6-7 4M171 79q1 6 7 4" fill="none" stroke="#7a3f35" stroke-width="1.8" stroke-linecap="round"/>
+                                    <path d="M153 78l-22-4M154 83l-21 4M188 78l14-4M187 83l13 4" stroke="#fff3e2" stroke-width="1.4" stroke-linecap="round"/>
+                                    <ellipse cx="147" cy="77" rx="5" ry="3" fill="#ff7f8f" opacity=".5"/>
+                                </g>
+                                <path id="paymentCatHeart" d="M180 20c-14-9-14-22-6-22q5 0 6 6q1-6 6-6c8 0 8 13-6 22Z" fill="#ef6fae" opacity="0"/>
+                            </svg>
+                        </div>
+                        <div class="cat-progress-track"><div id="paymentCatFill"></div></div>
                     </div>
                 </div>
 
@@ -1309,6 +1396,7 @@
                     btn.className = 'tab-btn flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap text-slate-600 hover:text-slate-900';
                 }
             });
+            if (tabName === 'summary' && currentTrip) drawCatProgress(catProgress, 0, 0);
             lucide.createIcons();
         };
 
@@ -1565,8 +1653,124 @@
             lucide.createIcons();
         }
 
+        let catProgress = 0;
+        let catProgressFrame = null;
+        const catProgressReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const catProgressSvgNamespace = 'http://www.w3.org/2000/svg';
+        const catProgressLegs = [
+            { hx: 66, hy: 108, phase: 0, bend: 1, far: true },
+            { hx: 141, hy: 108, phase: .25, bend: -1, far: true },
+            { hx: 54, hy: 108, phase: .5, bend: 1, far: false },
+            { hx: 130, hy: 108, phase: .75, bend: -1, far: false }
+        ].map(leg => {
+            const group = document.getElementById(leg.far ? 'paymentCatFarLegs' : 'paymentCatNearLegs');
+            leg.path = group.appendChild(document.createElementNS(catProgressSvgNamespace, 'path'));
+            leg.path.setAttribute('class', `cat-progress-leg ${leg.far ? 'far' : 'near'}`);
+            leg.paw = group.appendChild(document.createElementNS(catProgressSvgNamespace, 'ellipse'));
+            leg.paw.setAttribute('class', `cat-progress-paw${leg.far ? ' far' : ''}`);
+            leg.paw.setAttribute('rx', 9);
+            leg.paw.setAttribute('ry', 5.5);
+            return leg;
+        });
+
+        function drawCatProgressLeg(leg, cycle, walk, bob) {
+            const phase = (cycle + leg.phase) % 1;
+            let dx;
+            let lift = 0;
+            if (phase < .65) {
+                dx = 15 - 30 * phase / .65;
+            } else {
+                const step = (phase - .65) / .35;
+                dx = -15 + 30 * (1 - Math.cos(Math.PI * step)) / 2;
+                lift = Math.sin(Math.PI * step) * 11;
+            }
+
+            const hx = leg.hx;
+            const hy = leg.hy + bob;
+            const fx = hx + dx * walk;
+            const fy = 145 - lift * walk;
+            const vx = fx - hx;
+            const vy = fy - hy;
+            const distance = Math.hypot(vx, vy);
+            const bend = Math.sqrt(Math.max(0, 23 * 23 - distance * distance / 4)) * leg.bend;
+            const kx = hx + vx / 2 - vy / distance * bend;
+            const ky = hy + vy / 2 + vx / distance * bend;
+            leg.path.setAttribute('d', `M${hx} ${hy}Q${kx} ${ky} ${fx} ${fy}`);
+            leg.paw.setAttribute('cx', fx + 3);
+            leg.paw.setAttribute('cy', fy);
+        }
+
+        function drawCatProgress(progress, elapsed, walk) {
+            const stage = document.querySelector('#paymentCatBar .cat-progress-stage');
+            const cat = document.getElementById('paymentCat');
+            const x = stage.clientWidth * progress;
+            const scale = cat.getBoundingClientRect().width / 200;
+            const cycle = scale ? x / scale / (30 / .65) : 0;
+            const bob = Math.sin(cycle * Math.PI * 4) * 1.6 * walk;
+
+            cat.style.transform = `translateX(${x}px)`;
+            document.getElementById('paymentCatFill').style.width = progress ? `${x + 12}px` : '0';
+            const percent = Math.floor(progress * 100 + 1e-6);
+            const percentText = `${percent}%`;
+            document.getElementById('paymentCatPercent').textContent = percentText;
+            const progressBar = document.getElementById('paymentCatBar');
+            progressBar.setAttribute('aria-valuenow', percent);
+            progressBar.setAttribute('aria-valuetext', percentText);
+
+            catProgressLegs.forEach(leg => drawCatProgressLeg(leg, cycle, walk, bob));
+            document.getElementById('paymentCatBody').setAttribute('transform', `translate(0 ${bob})`);
+            document.getElementById('paymentCatHead').setAttribute('transform', `translate(0 ${bob * .7 + Math.sin(elapsed / 400) * .8 * walk})`);
+
+            const tailWiggle = Math.sin(elapsed / 320) * (catProgressReducedMotion ? 0 : 9);
+            document.getElementById('paymentCatTail').setAttribute('d', `M49 95C24 93 ${18 + tailWiggle / 2} 72 ${26 + tailWiggle} 52`);
+            document.getElementById('paymentCatTailTip').setAttribute('d', `M${25.3 + tailWiggle * .98} 54L${26 + tailWiggle} 52`);
+
+            const done = progress >= 1;
+            const blink = !done && elapsed % 3200 < 130 && !catProgressReducedMotion;
+            [...document.getElementById('paymentCatEyes').children].forEach(eye => {
+                eye.style.transformOrigin = '0 66px';
+                eye.style.transform = blink ? 'scaleY(.12)' : 'none';
+            });
+            document.getElementById('paymentCatEyes').style.opacity = done ? 0 : 1;
+            document.getElementById('paymentCatHappy').style.opacity = done ? 1 : 0;
+            document.getElementById('paymentCatHeart').style.opacity = done ? 1 : 0;
+        }
+
+        function animateCatProgress(target) {
+            if (catProgressFrame !== null) cancelAnimationFrame(catProgressFrame);
+            const initial = catProgress;
+            const distance = target - initial;
+            if (!distance) {
+                catProgress = target;
+                catProgressFrame = null;
+                drawCatProgress(target, 0, 0);
+                return;
+            }
+            const duration = catProgressReducedMotion ? 0 : Math.abs(distance) * 10000;
+            const start = performance.now();
+
+            const frame = now => {
+                const elapsed = now - start;
+                const ratio = duration ? Math.min(elapsed / duration, 1) : 1;
+                catProgress = initial + distance * ratio;
+                const walk = catProgressReducedMotion ? 0 : Math.max(0, Math.min(1, elapsed / 350, 1 - (elapsed - duration) / 450));
+                if (ratio < 1) {
+                    drawCatProgress(catProgress, elapsed, walk);
+                    catProgressFrame = requestAnimationFrame(frame);
+                } else {
+                    catProgress = target;
+                    drawCatProgress(target, elapsed, 0);
+                    catProgressFrame = null;
+                }
+            };
+
+            catProgressFrame = requestAnimationFrame(frame);
+        }
+
         function renderSummary(cur, calc) {
             const pCount = (currentTrip.participants || []).length;
+            const totalToSettle = calc.totalSettled + calc.remainingToPay;
+            const paidPercent = totalToSettle > 0 ? Math.min(100, calc.totalSettled / totalToSettle * 100) : 100;
 
             document.getElementById('kpiTotalExpenses').textContent = formatMoney(calc.totalExpenses, cur);
             document.getElementById('kpiExpensesSub').textContent = `${(currentTrip.expenses || []).length} трат`;
@@ -1575,6 +1779,7 @@
             document.getElementById('kpiRemainingToPay').textContent = formatMoney(calc.remainingToPay, cur);
             document.getElementById('kpiPaidSoFar').textContent = `Оплачено: ${formatMoney(calc.totalSettled, cur)}`;
             document.getElementById('kpiTransfersCount').textContent = calc.transfers.length;
+            animateCatProgress(Math.max(0, paidPercent) / 100);
             document.getElementById('kpiTransfersHint').textContent = calc.transfers.length === 0
                 ? 'Все в расчёте!'
                 : 'Рекомендуемые переводы';

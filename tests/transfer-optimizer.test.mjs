@@ -15,6 +15,11 @@ function sourceOfFunction(name, nextMarker) {
     return html.slice(start, end).trim();
 }
 
+const parseDecimalAmount = new Function(`${sourceOfFunction('parseDecimalAmount')}; return parseDecimalAmount;`)();
+const hasInvalidDecimalAmount = new Function(
+    'parseDecimalAmount',
+    `${sourceOfFunction('hasInvalidDecimalAmount')}; return hasInvalidDecimalAmount;`
+)(parseDecimalAmount);
 const toCents = new Function(`${sourceOfFunction('toCents')}; return toCents;`)();
 const splitCentsOf = new Function(
     'toCents',
@@ -100,6 +105,21 @@ test('produces stable transfer order for equal balances', () => {
     const debts = [['D1', 100], ['D2', 100]];
     const credits = [['C1', 100], ['C2', 100]];
     assert.deepEqual(runOptimizer(debts, credits).transfers, runOptimizer(debts, credits).transfers);
+});
+
+test('parses decimal custom shares with either separator', () => {
+    assert.equal(parseDecimalAmount('12.34'), 12.34);
+    assert.equal(parseDecimalAmount('12,34'), 12.34);
+    assert.equal(parseDecimalAmount(',5'), 0.5);
+});
+
+test('validates custom-share input before accepting an expense', () => {
+    assert.equal(hasInvalidDecimalAmount(['1,25', '0.75', '']), false);
+    assert.equal(hasInvalidDecimalAmount(['1,']), true);
+    assert.equal(hasInvalidDecimalAmount(['1,234']), true);
+    assert.equal(hasInvalidDecimalAmount(['1,2.3']), true);
+    assert.match(html, /<input type="text" inputmode="decimal" autocomplete="off" data-name=/);
+    assert.match(html, /hasInvalidDecimalAmount\(customInputs\.map\(i => i\.value\)\)/);
 });
 
 test('one-to-one balanced groups use three transfers', () => {

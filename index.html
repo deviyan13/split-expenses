@@ -1750,8 +1750,21 @@
         }
 
         const checkedNames = () => [...document.querySelectorAll('#expParticipantsCheckboxes input:checked')].map(i => i.value);
+        function parseDecimalAmount(value) {
+            const normalized = value.trim().replace(',', '.');
+            if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(normalized)) return null;
+            const amount = Number(normalized);
+            return Number.isFinite(amount) ? amount : null;
+        }
+
+        function hasInvalidDecimalAmount(values) {
+            return values.some(value => value.trim() !== '' && parseDecimalAmount(value) === null);
+        }
+
         const readShares = () => Object.fromEntries([...document.querySelectorAll('#customShares input')]
-            .filter(i => i.value !== '').map(i => [i.dataset.name, Math.round(Number(i.value) * 100) / 100]));
+            .map(i => [i.dataset.name, parseDecimalAmount(i.value)])
+            .filter(([, amount]) => amount !== null)
+            .map(([name, amount]) => [name, amount]));
 
         // Переводим денежное значение в целые копейки/центы.
         function toCents(value) {
@@ -1823,7 +1836,7 @@
             if (values || JSON.stringify(names) !== box.dataset.names) {
                 box.dataset.names = JSON.stringify(names);
                 box.innerHTML = names.map(n => `<label class="flex items-center gap-2 text-sm"><span class="flex-1 truncate">${escapeHtml(n)}</span>
-                    <input type="number" step="0.01" min="0" inputmode="decimal" data-name="${escapeHtml(n)}" value="${current[n] ?? ''}" oninput="updateLiveSharePreview()" class="w-28 px-3 py-2 rounded-xl border border-slate-200"></label>`).join('');
+                    <input type="text" inputmode="decimal" autocomplete="off" data-name="${escapeHtml(n)}" value="${current[n] ?? ''}" oninput="updateLiveSharePreview()" class="w-28 px-3 py-2 rounded-xl border border-slate-200"></label>`).join('');
             }
             const auto = splitOf({ amount: parseFloat(document.getElementById('expAmount').value) || 0, shares: readShares() }, names);
             box.querySelectorAll('input').forEach(i => { i.placeholder = auto[i.dataset.name].toFixed(2); });
@@ -1994,6 +2007,10 @@
 
             let shares = null;
             if (document.getElementById('customMode').checked) {
+                const customInputs = Array.from(document.querySelectorAll('#customShares input'));
+                if (hasInvalidDecimalAmount(customInputs.map(i => i.value))) {
+                    return showToast('Введите сумму числом с точкой или запятой и не более чем двумя знаками после разделителя', 'error');
+                }
                 shares = readShares();
                 const values = Object.values(shares);
                 const sum = values.reduce((a, v) => a + Math.round(v * 100), 0);
